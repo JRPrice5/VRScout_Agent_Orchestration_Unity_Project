@@ -1,3 +1,6 @@
+# Ignore all .meta files
 *.meta
-\PackageCache
+
+# Ignore everything under PackageCache (both files and folders)
+PackageCache/
 
