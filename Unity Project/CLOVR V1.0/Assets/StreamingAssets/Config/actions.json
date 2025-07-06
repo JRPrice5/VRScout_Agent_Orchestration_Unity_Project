@@ -83,6 +83,10 @@
       "binding_url": "bindings_oculus_touch.json"
     },
     {
+      "controller_type": "oculus_touch_v3",
+      "binding_url": "bindings_oculus_touch_quest3.json"
+    },
+    {
       "controller_type": "knuckles",
       "binding_url": "bindings_knuckles.json"
     },

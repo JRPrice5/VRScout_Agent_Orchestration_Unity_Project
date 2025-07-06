@@ -44,8 +44,13 @@ namespace XRT_OVR_Grabber
         [SerializeField]
         private GameObject rightControllerObject;
 
-        // Event to notify when replay is complete
+        // Reference to VirtualDevicePoseManager for OpenVR-InputEmulator integration
+        [SerializeField]
+        private VirtualDevicePoseManager virtualDevicePoseManager;
+
+        // Events
         public UnityEngine.Events.UnityEvent OnReplayComplete;
+        public UnityEngine.Events.UnityEvent<PoseReplayFrame> OnPoseFrameApplied;
 
         /// <summary>
         /// Loads pose data from a CSV file
@@ -271,16 +276,27 @@ namespace XRT_OVR_Grabber
         {
             if (poseFrames.Count == 0)
             {
-                Debug.LogWarning("No pose data loaded to replay");
+                Debug.LogError("No pose data loaded. Cannot start replay.");
                 return;
             }
-            
+
             isReplaying = true;
             currentFrameIndex = 0;
             replayStartTime = Time.time;
             currentReplayTime = 0f;
             
-            Debug.Log("Starting pose replay");
+            // Initialize virtual device pose manager if available
+            if (virtualDevicePoseManager == null)
+            {
+                virtualDevicePoseManager = FindObjectOfType<VirtualDevicePoseManager>();
+            }
+            
+            if (virtualDevicePoseManager != null && !virtualDevicePoseManager.IsConnectedToEmulator())
+            {
+                virtualDevicePoseManager.InitializeEmulatorConnection();
+            }
+            
+            Debug.Log($"Started pose replay with {poseFrames.Count} frames");
         }
 
         /// <summary>
@@ -289,7 +305,12 @@ namespace XRT_OVR_Grabber
         public void StopReplay()
         {
             isReplaying = false;
-            Debug.Log("Stopped pose replay");
+            currentFrameIndex = 0;
+            
+            // Optionally disconnect from virtual device manager
+            // (keeping connection alive for potential future replays)
+            
+            Debug.Log("Pose replay stopped");
         }
 
         /// <summary>
@@ -403,6 +424,15 @@ namespace XRT_OVR_Grabber
                 rightControllerObject.transform.position = frame.rightControllerPosition;
                 rightControllerObject.transform.rotation = frame.rightControllerRotation;
             }
+            
+            // Send pose data to virtual device manager for OpenVR-InputEmulator
+            if (virtualDevicePoseManager != null && virtualDevicePoseManager.IsConnectedToEmulator())
+            {
+                virtualDevicePoseManager.ApplyPoseToVirtualDevices(frame);
+            }
+            
+            // Notify listeners that a pose frame was applied
+            OnPoseFrameApplied?.Invoke(frame);
         }
 
         /// <summary>

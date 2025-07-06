@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ProjectSettings xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <xmlConfigFilesLocation>F:/____CLEVER Testing/CLOVR V1.0/Assets/StreamingAssets\PersistentProjectSave.xml</xmlConfigFilesLocation>
-  <projectOutputLocation>C:\\CLOVR_Output</projectOutputLocation>
-  <openvrRuntimeLocation>F:/____CLEVER Testing/CLOVR V1.0/Assets/StreamingAssets\Config/actions.json</openvrRuntimeLocation>
-  <xmlQuestionnaireLocation>F:/____CLEVER Testing/CLOVR V1.0/Assets/StreamingAssets\XML_Questionnaires</xmlQuestionnaireLocation>
+  <xmlConfigFilesLocation>D:/C-Project/clovr/Unity Project/CLOVR V1.0/Assets/StreamingAssets\PersistentProjectSave.xml</xmlConfigFilesLocation>
+  <projectOutputLocation>D:\\CLOVR_Output</projectOutputLocation>
+  <openvrRuntimeLocation>D:/C-Project/clovr/Unity Project/CLOVR V1.0/Assets/StreamingAssets\Config/actions.json</openvrRuntimeLocation>
+  <xmlQuestionnaireLocation>D:/C-Project/clovr/Unity Project/CLOVR V1.0/Assets/StreamingAssets\XML_Questionnaires</xmlQuestionnaireLocation>
   <pictureFileExtension>.jpg</pictureFileExtension>
-  <obsProfileLocation>C:\Users\Botan\AppData\Roaming\obs-studio/basic/profiles/CLEVER_OpenVR_OBS_Capture</obsProfileLocation>
-  <obsSceneLocation>C:\Users\Botan\AppData\Roaming\obs-studio/basic/scenes/VideoandMicrophoneVRCapture.json</obsSceneLocation>
+  <obsProfileLocation>C:\Users\Rain\AppData\Roaming\obs-studio/basic/profiles/CLEVER_OpenVR_OBS_Capture</obsProfileLocation>
+  <obsSceneLocation>C:\Users\Rain\AppData\Roaming\obs-studio/basic/scenes/VideoandMicrophoneVRCapture.json</obsSceneLocation>
   <obsExeLocation>C:/Program Files/obs-studio/bin/64bit</obsExeLocation>
   <projectName>No Game</projectName>
   <recordingFrameInterval>72</recordingFrameInterval>
   <microphoneDurationSecs>60</microphoneDurationSecs>
   <microphoneIndex>0</microphoneIndex>
   <bufferSize>3000</bufferSize>
-  <trialCount>9</trialCount>
+  <trialCount>12</trialCount>
 </ProjectSettings>
