@@ -1,0 +1,451 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using System.IO;
+using System;
+using Valve.VR;
+
+namespace XRT_OVR_Grabber
+{
+    /// <summary>
+    /// Manages the replay of recorded pose data from CSV files
+    /// </summary>
+    public class PoseReplayManager : MonoBehaviour
+    {
+        [SerializeField]
+        public string csvFilePath;
+
+        [SerializeField]
+        public bool isReplaying = false;
+
+        [SerializeField]
+        public float replaySpeed = 1.0f;
+
+        [SerializeField]
+        public bool loopReplay = false;
+
+        // List to store all pose data from the CSV
+        private List<PoseReplayFrame> poseFrames = new List<PoseReplayFrame>();
+        
+        // Current frame index during replay
+        private int currentFrameIndex = 0;
+        
+        // Time tracking for replay
+        private float replayStartTime = 0f;
+        private float currentReplayTime = 0f;
+        
+        // Reference to SteamVR objects that will be controlled during replay
+        [SerializeField]
+        private GameObject hmdObject;
+        
+        [SerializeField]
+        private GameObject leftControllerObject;
+        
+        [SerializeField]
+        private GameObject rightControllerObject;
+
+        // Event to notify when replay is complete
+        public UnityEngine.Events.UnityEvent OnReplayComplete;
+
+        /// <summary>
+        /// Loads pose data from a CSV file
+        /// </summary>
+        /// <param name="filePath">Path to the CSV file</param>
+        /// <returns>True if loading was successful</returns>
+        public bool LoadPoseData(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+            {
+                Debug.LogError("Invalid CSV file path: " + filePath);
+                return false;
+            }
+
+            csvFilePath = filePath;
+            poseFrames.Clear();
+            currentFrameIndex = 0;
+
+            try
+            {
+                // Read all lines from the CSV file
+                string[] lines = File.ReadAllLines(filePath);
+                
+                if (lines.Length < 2)
+                {
+                    Debug.LogError("CSV file is empty or contains only headers");
+                    return false;
+                }
+
+                // Parse header to determine column indices
+                string[] headers = lines[0].Split(',');
+                Dictionary<string, int> columnIndices = ParseHeaderIndices(headers);
+                
+                // Parse each data line
+                for (int i = 1; i < lines.Length; i++)
+                {
+                    string line = lines[i];
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        PoseReplayFrame frame = ParsePoseFrame(line, columnIndices);
+                        if (frame != null)
+                        {
+                            poseFrames.Add(frame);
+                        }
+                    }
+                }
+
+                Debug.Log($"Successfully loaded {poseFrames.Count} pose frames from {filePath}");
+                return poseFrames.Count > 0;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Error loading pose data: {e.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Parses the header row to find column indices for different data points
+        /// </summary>
+        private Dictionary<string, int> ParseHeaderIndices(string[] headers)
+        {
+            Dictionary<string, int> indices = new Dictionary<string, int>();
+            
+            for (int i = 0; i < headers.Length; i++)
+            {
+                string header = headers[i].Trim().ToLower();
+                
+                // Store the index for each relevant column
+                if (header.Contains("frame"))
+                    indices["frame"] = i;
+                else if (header.Contains("time collected"))
+                    indices["time"] = i;
+                else if (header.Contains("hmd") && header.Contains("position_x"))
+                    indices["hmd_pos_x"] = i;
+                else if (header.Contains("hmd") && header.Contains("position_y"))
+                    indices["hmd_pos_y"] = i;
+                else if (header.Contains("hmd") && header.Contains("position_z"))
+                    indices["hmd_pos_z"] = i;
+                else if (header.Contains("hmd") && header.Contains("rotation_x"))
+                    indices["hmd_rot_x"] = i;
+                else if (header.Contains("hmd") && header.Contains("rotation_y"))
+                    indices["hmd_rot_y"] = i;
+                else if (header.Contains("hmd") && header.Contains("rotation_z"))
+                    indices["hmd_rot_z"] = i;
+                else if (header.Contains("hmd") && header.Contains("rotation_w"))
+                    indices["hmd_rot_w"] = i;
+                else if (header.Contains("left") && header.Contains("position_x"))
+                    indices["left_pos_x"] = i;
+                else if (header.Contains("left") && header.Contains("position_y"))
+                    indices["left_pos_y"] = i;
+                else if (header.Contains("left") && header.Contains("position_z"))
+                    indices["left_pos_z"] = i;
+                else if (header.Contains("left") && header.Contains("rotation_x"))
+                    indices["left_rot_x"] = i;
+                else if (header.Contains("left") && header.Contains("rotation_y"))
+                    indices["left_rot_y"] = i;
+                else if (header.Contains("left") && header.Contains("rotation_z"))
+                    indices["left_rot_z"] = i;
+                else if (header.Contains("left") && header.Contains("rotation_w"))
+                    indices["left_rot_w"] = i;
+                else if (header.Contains("right") && header.Contains("position_x"))
+                    indices["right_pos_x"] = i;
+                else if (header.Contains("right") && header.Contains("position_y"))
+                    indices["right_pos_y"] = i;
+                else if (header.Contains("right") && header.Contains("position_z"))
+                    indices["right_pos_z"] = i;
+                else if (header.Contains("right") && header.Contains("rotation_x"))
+                    indices["right_rot_x"] = i;
+                else if (header.Contains("right") && header.Contains("rotation_y"))
+                    indices["right_rot_y"] = i;
+                else if (header.Contains("right") && header.Contains("rotation_z"))
+                    indices["right_rot_z"] = i;
+                else if (header.Contains("right") && header.Contains("rotation_w"))
+                    indices["right_rot_w"] = i;
+            }
+            
+            return indices;
+        }
+
+        /// <summary>
+        /// Parses a single line of CSV data into a PoseReplayFrame
+        /// </summary>
+        private PoseReplayFrame ParsePoseFrame(string line, Dictionary<string, int> columnIndices)
+        {
+            string[] values = line.Split(',');
+            if (values.Length < columnIndices.Count)
+            {
+                return null;
+            }
+
+            PoseReplayFrame frame = new PoseReplayFrame();
+            
+            // Parse frame number and time
+            if (columnIndices.ContainsKey("frame"))
+                int.TryParse(values[columnIndices["frame"]], out frame.frameNumber);
+            
+            if (columnIndices.ContainsKey("time"))
+                float.TryParse(values[columnIndices["time"]], out frame.timeStamp);
+            
+            // Parse HMD data
+            if (columnIndices.ContainsKey("hmd_pos_x") && 
+                columnIndices.ContainsKey("hmd_pos_y") && 
+                columnIndices.ContainsKey("hmd_pos_z"))
+            {
+                float x, y, z;
+                float.TryParse(values[columnIndices["hmd_pos_x"]], out x);
+                float.TryParse(values[columnIndices["hmd_pos_y"]], out y);
+                float.TryParse(values[columnIndices["hmd_pos_z"]], out z);
+                frame.hmdPosition = new Vector3(x, y, z);
+            }
+            
+            if (columnIndices.ContainsKey("hmd_rot_x") && 
+                columnIndices.ContainsKey("hmd_rot_y") && 
+                columnIndices.ContainsKey("hmd_rot_z") && 
+                columnIndices.ContainsKey("hmd_rot_w"))
+            {
+                float x, y, z, w;
+                float.TryParse(values[columnIndices["hmd_rot_x"]], out x);
+                float.TryParse(values[columnIndices["hmd_rot_y"]], out y);
+                float.TryParse(values[columnIndices["hmd_rot_z"]], out z);
+                float.TryParse(values[columnIndices["hmd_rot_w"]], out w);
+                frame.hmdRotation = new Quaternion(x, y, z, w);
+            }
+            
+            // Parse left controller data
+            if (columnIndices.ContainsKey("left_pos_x") && 
+                columnIndices.ContainsKey("left_pos_y") && 
+                columnIndices.ContainsKey("left_pos_z"))
+            {
+                float x, y, z;
+                float.TryParse(values[columnIndices["left_pos_x"]], out x);
+                float.TryParse(values[columnIndices["left_pos_y"]], out y);
+                float.TryParse(values[columnIndices["left_pos_z"]], out z);
+                frame.leftControllerPosition = new Vector3(x, y, z);
+            }
+            
+            if (columnIndices.ContainsKey("left_rot_x") && 
+                columnIndices.ContainsKey("left_rot_y") && 
+                columnIndices.ContainsKey("left_rot_z") && 
+                columnIndices.ContainsKey("left_rot_w"))
+            {
+                float x, y, z, w;
+                float.TryParse(values[columnIndices["left_rot_x"]], out x);
+                float.TryParse(values[columnIndices["left_rot_y"]], out y);
+                float.TryParse(values[columnIndices["left_rot_z"]], out z);
+                float.TryParse(values[columnIndices["left_rot_w"]], out w);
+                frame.leftControllerRotation = new Quaternion(x, y, z, w);
+            }
+            
+            // Parse right controller data
+            if (columnIndices.ContainsKey("right_pos_x") && 
+                columnIndices.ContainsKey("right_pos_y") && 
+                columnIndices.ContainsKey("right_pos_z"))
+            {
+                float x, y, z;
+                float.TryParse(values[columnIndices["right_pos_x"]], out x);
+                float.TryParse(values[columnIndices["right_pos_y"]], out y);
+                float.TryParse(values[columnIndices["right_pos_z"]], out z);
+                frame.rightControllerPosition = new Vector3(x, y, z);
+            }
+            
+            if (columnIndices.ContainsKey("right_rot_x") && 
+                columnIndices.ContainsKey("right_rot_y") && 
+                columnIndices.ContainsKey("right_rot_z") && 
+                columnIndices.ContainsKey("right_rot_w"))
+            {
+                float x, y, z, w;
+                float.TryParse(values[columnIndices["right_rot_x"]], out x);
+                float.TryParse(values[columnIndices["right_rot_y"]], out y);
+                float.TryParse(values[columnIndices["right_rot_z"]], out z);
+                float.TryParse(values[columnIndices["right_rot_w"]], out w);
+                frame.rightControllerRotation = new Quaternion(x, y, z, w);
+            }
+            
+            return frame;
+        }
+
+        /// <summary>
+        /// Starts replaying the loaded pose data
+        /// </summary>
+        public void StartReplay()
+        {
+            if (poseFrames.Count == 0)
+            {
+                Debug.LogWarning("No pose data loaded to replay");
+                return;
+            }
+            
+            isReplaying = true;
+            currentFrameIndex = 0;
+            replayStartTime = Time.time;
+            currentReplayTime = 0f;
+            
+            Debug.Log("Starting pose replay");
+        }
+
+        /// <summary>
+        /// Stops the current replay
+        /// </summary>
+        public void StopReplay()
+        {
+            isReplaying = false;
+            Debug.Log("Stopped pose replay");
+        }
+
+        /// <summary>
+        /// Pauses or resumes the current replay
+        /// </summary>
+        public void TogglePauseReplay()
+        {
+            isReplaying = !isReplaying;
+            Debug.Log(isReplaying ? "Resumed pose replay" : "Paused pose replay");
+        }
+
+        /// <summary>
+        /// Sets the replay speed multiplier
+        /// </summary>
+        public void SetReplaySpeed(float speed)
+        {
+            replaySpeed = Mathf.Max(0.1f, speed);
+            Debug.Log($"Replay speed set to {replaySpeed}x");
+        }
+
+        /// <summary>
+        /// Sets whether the replay should loop
+        /// </summary>
+        public void SetLoopReplay(bool loop)
+        {
+            loopReplay = loop;
+            Debug.Log(loopReplay ? "Replay will loop" : "Replay will play once");
+        }
+
+        /// <summary>
+        /// Creates a GameObject to visualize a replay device
+        /// </summary>
+        public GameObject CreateReplayVisualizer(string name, Color color)
+        {
+            GameObject visualizer = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            visualizer.name = name;
+            visualizer.transform.localScale = new Vector3(0.1f, 0.1f, 0.1f);
+            
+            Renderer renderer = visualizer.GetComponent<Renderer>();
+            if (renderer != null)
+            {
+                renderer.material.color = color;
+            }
+            
+            return visualizer;
+        }
+
+        /// <summary>
+        /// Update is called once per frame
+        /// </summary>
+        private void Update()
+        {
+            if (isReplaying && poseFrames.Count > 0)
+            {
+                // Update current replay time
+                currentReplayTime += Time.deltaTime * replaySpeed;
+                
+                // Find the frame to display based on timestamp
+                while (currentFrameIndex < poseFrames.Count - 1 && 
+                       poseFrames[currentFrameIndex + 1].timeStamp <= currentReplayTime)
+                {
+                    currentFrameIndex++;
+                }
+                
+                // Apply the current frame's pose data
+                ApplyPoseFrame(poseFrames[currentFrameIndex]);
+                
+                // Check if replay is complete
+                if (currentFrameIndex >= poseFrames.Count - 1)
+                {
+                    if (loopReplay)
+                    {
+                        // Loop back to the beginning
+                        currentFrameIndex = 0;
+                        replayStartTime = Time.time;
+                        currentReplayTime = 0f;
+                    }
+                    else
+                    {
+                        // End replay
+                        isReplaying = false;
+                        OnReplayComplete?.Invoke();
+                        Debug.Log("Replay complete");
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Applies a pose frame to the tracked objects
+        /// </summary>
+        private void ApplyPoseFrame(PoseReplayFrame frame)
+        {
+            // Apply HMD pose
+            if (hmdObject != null)
+            {
+                hmdObject.transform.position = frame.hmdPosition;
+                hmdObject.transform.rotation = frame.hmdRotation;
+            }
+            
+            // Apply left controller pose
+            if (leftControllerObject != null)
+            {
+                leftControllerObject.transform.position = frame.leftControllerPosition;
+                leftControllerObject.transform.rotation = frame.leftControllerRotation;
+            }
+            
+            // Apply right controller pose
+            if (rightControllerObject != null)
+            {
+                rightControllerObject.transform.position = frame.rightControllerPosition;
+                rightControllerObject.transform.rotation = frame.rightControllerRotation;
+            }
+        }
+
+        /// <summary>
+        /// Creates replay visualizers if they don't exist
+        /// </summary>
+        public void CreateVisualizersIfNeeded()
+        {
+            if (hmdObject == null)
+            {
+                hmdObject = CreateReplayVisualizer("HMD_Replay", Color.blue);
+            }
+            
+            if (leftControllerObject == null)
+            {
+                leftControllerObject = CreateReplayVisualizer("LeftController_Replay", Color.green);
+            }
+            
+            if (rightControllerObject == null)
+            {
+                rightControllerObject = CreateReplayVisualizer("RightController_Replay", Color.red);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Represents a single frame of pose data for replay
+    /// </summary>
+    [System.Serializable]
+    public class PoseReplayFrame
+    {
+        public int frameNumber;
+        public float timeStamp;
+        
+        // HMD data
+        public Vector3 hmdPosition;
+        public Quaternion hmdRotation;
+        
+        // Left controller data
+        public Vector3 leftControllerPosition;
+        public Quaternion leftControllerRotation;
+        
+        // Right controller data
+        public Vector3 rightControllerPosition;
+        public Quaternion rightControllerRotation;
+    }
+}

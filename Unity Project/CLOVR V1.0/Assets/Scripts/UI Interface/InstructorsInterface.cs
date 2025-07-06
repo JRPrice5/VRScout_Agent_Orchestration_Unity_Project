@@ -32,6 +32,38 @@ namespace XRT_OVR_Grabber
 
         ////////////////////////////
 
+        [Space(10)]
+        [Header("Pose Replay Settings")]
+        [Space(10)]
+
+        [SerializeField]
+        private PoseReplayManager poseReplayManager;
+
+        [SerializeField]
+        private TMPro.TMP_InputField csvFilePathField;
+
+        [SerializeField]
+        private TMPro.TMP_InputField replaySpeedField;
+
+        [SerializeField]
+        private Toggle loopReplayToggle;
+
+        [SerializeField]
+        private Button browseButton;
+
+        [SerializeField]
+        private Button startReplayButton;
+
+        [SerializeField]
+        private Button stopReplayButton;
+
+        [SerializeField]
+        private Button pauseReplayButton;
+
+        [SerializeField]
+        private GameObject replayPanel;
+
+        ////////////////////////////
 
         [Space(10)]
         [Header("Toggles")]
@@ -167,7 +199,6 @@ namespace XRT_OVR_Grabber
         XRT_OVR_Grabber.SurveyInterface surveyInterface; 
         OVRT.OVRT_Manager ovrtManagerInstance;
         private UnityAction _recordingStopped; 
-
 
 
 
@@ -628,6 +659,22 @@ namespace XRT_OVR_Grabber
             isRecordingToggle.isOn = loggerManager.isRecording;
             UI__ReloadandResetMicrophoneDropdown();
             optionsPanel.SetActive(false);
+            
+            // Initialize replay UI
+            if (replayPanel != null)
+            {
+                replayPanel.SetActive(false);
+            }
+            
+            if (replaySpeedField != null)
+            {
+                replaySpeedField.text = "1.0";
+            }
+            
+            if (loopReplayToggle != null)
+            {
+                loopReplayToggle.isOn = false;
+            }
         }
 
         /// <summary> Initializes refrences to other components. Called when script instance is being loaded <summary>
@@ -636,6 +683,15 @@ namespace XRT_OVR_Grabber
             loggerManager = GameObject.Find("LoggingManger").GetComponent<LoggingManagerAPI>();
             ovrtManagerInstance = GameObject.Find("OVRT_Manager").GetComponent<OVRT.OVRT_Manager>();
             surveyInterface = GameObject.Find("Dashboard_Interface").GetComponent<SurveyInterface>();
+            
+            // Find or create the PoseReplayManager
+            poseReplayManager = FindObjectOfType<PoseReplayManager>();
+            if (poseReplayManager == null)
+            {
+                GameObject replayManagerObj = new GameObject("PoseReplayManager");
+                poseReplayManager = replayManagerObj.AddComponent<PoseReplayManager>();
+            }
+            
             SetupDropdownUI();
             _recordingStopped += StopRecordingToggle;
             //imageFixer = new ImageFlipper();
@@ -727,6 +783,111 @@ namespace XRT_OVR_Grabber
             else
             {
                 recordingDot.color = Color.grey;
+            }
+            
+            // Update replay UI buttons based on replay state
+            if (poseReplayManager != null)
+            {
+                if (startReplayButton != null)
+                {
+                    startReplayButton.interactable = !poseReplayManager.isReplaying;
+                }
+                
+                if (stopReplayButton != null)
+                {
+                    stopReplayButton.interactable = poseReplayManager.isReplaying;
+                }
+                
+                if (pauseReplayButton != null)
+                {
+                    pauseReplayButton.interactable = poseReplayManager.isReplaying;
+                    pauseReplayButton.GetComponentInChildren<TMPro.TextMeshProUGUI>().text = 
+                        poseReplayManager.isReplaying ? "Pause" : "Resume";
+                }
+            }
+        }
+        
+        /// <summary>
+        /// Shows the pose replay panel
+        /// </summary>
+        public void UI__ShowReplayPanel()
+        {
+            if (replayPanel != null)
+            {
+                replayPanel.SetActive(true);
+            }
+        }
+        
+        /// <summary>
+        /// Hides the pose replay panel
+        /// </summary>
+        public void UI__HideReplayPanel()
+        {
+            if (replayPanel != null)
+            {
+                replayPanel.SetActive(false);
+            }
+        }
+        
+        /// <summary>
+        /// Opens a file browser to select a CSV file for replay
+        /// </summary>
+        public void UI__BrowseForCSVFile()
+        {
+            // Note: Using direct text input instead of file browser
+            // User will need to manually enter the full path to the CSV file
+            Debug.Log("Please enter the full path to the CSV file in the text field");
+            
+            // The csvFilePathField is already available for direct text input
+        }
+        
+        /// <summary>
+        /// Starts replaying the selected pose CSV file
+        /// </summary>
+        public void UI__StartReplay()
+        {
+            if (poseReplayManager != null && !string.IsNullOrEmpty(csvFilePathField.text))
+            {
+                // Set replay options
+                if (!string.IsNullOrEmpty(replaySpeedField.text))
+                {
+                    float speed;
+                    if (float.TryParse(replaySpeedField.text, out speed))
+                    {
+                        poseReplayManager.SetReplaySpeed(speed);
+                    }
+                }
+                
+                poseReplayManager.SetLoopReplay(loopReplayToggle.isOn);
+                
+                // Load and start replay
+                if (poseReplayManager.LoadPoseData(csvFilePathField.text))
+                {
+                    poseReplayManager.CreateVisualizersIfNeeded();
+                    poseReplayManager.StartReplay();
+                }
+            }
+        }
+        
+        /// <summary>
+        /// Stops the current pose replay
+        /// </summary>
+        public void UI__StopReplay()
+        {
+            if (poseReplayManager != null)
+            {
+                poseReplayManager.StopReplay();
+            }
+        }
+        
+        /// <summary>
+        /// Toggles pause/resume of the current pose replay
+        /// </summary>
+        public void UI__TogglePauseReplay()
+        {
+            if (poseReplayManager != null)
+            {
+                poseReplayManager.TogglePauseReplay();
             }
         }
     }
