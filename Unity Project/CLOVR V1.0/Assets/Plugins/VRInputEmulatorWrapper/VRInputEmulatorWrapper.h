@@ -52,6 +52,9 @@ extern "C" {
 
     // Pose updates
     VRINPUTEMULATORWRAPPER_API bool UpdateVirtualDevicePose(uint32_t deviceId, VirtualDevicePose* pose);
+    
+    // Device properties
+    VRINPUTEMULATORWRAPPER_API bool SetVirtualDeviceProperty(uint32_t deviceId, int propertyId, int value);
 
     // Utility functions
     VRINPUTEMULATORWRAPPER_API const char* GetEmulatorLastError();

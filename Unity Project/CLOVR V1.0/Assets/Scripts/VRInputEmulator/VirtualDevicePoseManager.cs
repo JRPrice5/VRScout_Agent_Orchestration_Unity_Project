@@ -89,6 +89,33 @@ namespace CLOVR
                 // Store the device ID
                 deviceIds[deviceType] = deviceId;
                 
+                // Set the device class property before publishing
+                VRInputEmulatorInterface.ETrackedDeviceClass deviceClass;
+                switch (deviceType)
+                {
+                    case VRInputEmulatorInterface.VirtualDeviceType.HMD:
+                        deviceClass = VRInputEmulatorInterface.ETrackedDeviceClass.HMD;
+                        break;
+                    case VRInputEmulatorInterface.VirtualDeviceType.Controller:
+                        deviceClass = VRInputEmulatorInterface.ETrackedDeviceClass.Controller;
+                        break;
+                    case VRInputEmulatorInterface.VirtualDeviceType.Tracker:
+                        deviceClass = VRInputEmulatorInterface.ETrackedDeviceClass.GenericTracker;
+                        break;
+                    default:
+                        deviceClass = VRInputEmulatorInterface.ETrackedDeviceClass.GenericTracker;
+                        break;
+                }
+                
+                // Set the device class property
+                if (!VRInputEmulatorInterface.SetDeviceProperty(deviceId, VRInputEmulatorInterface.EVRPropertyId.Prop_DeviceClass_Int32, (int)deviceClass))
+                {
+                    Debug.LogError($"Failed to set device class property for {deviceType} device");
+                    return uint.MaxValue;
+                }
+                
+                Debug.Log($"Set device class property for {deviceType} device to {deviceClass}");
+                
                 // Publish the device to make it visible to SteamVR
                 if (!VRInputEmulatorInterface.PublishDevice(deviceId))
                 {

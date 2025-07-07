@@ -116,6 +116,16 @@ namespace CLOVR
 
         private void Update()
         {
+            // Check if deviceTransform is assigned
+            if (deviceTransform == null)
+            {
+                if (Time.frameCount % 300 == 0)
+                {
+                    Debug.LogError("deviceTransform is not assigned! Please assign a Transform in the Inspector.");
+                }
+                return;
+            }
+            
             // If we're using reduced rendering when idle, only render at the specified interval
             if (reduceRenderingWhenIdle)
             {
@@ -168,6 +178,12 @@ namespace CLOVR
                 // Check if it's time to update based on our rate limiting
                 if (Time.time - lastUpdateTime >= currentInterval)
                 {
+                    // Log update attempt
+                    if (Time.frameCount % 300 == 0)
+                    {
+                        Debug.Log($"Updating pose at time {Time.time}, position: {position}, rotation: {rotation.eulerAngles}");
+                    }
+                    
                     // Cache the current transform data for next comparison
                     lastPosition = position;
                     lastRotation = rotation;
@@ -179,7 +195,17 @@ namespace CLOVR
                     // Update the pose
                     bool success = poseManager.UpdateVirtualDevicePose(deviceType, position, rotation, velocity, angularVelocity);
                     
-                    if (!success)
+                    // Update the timestamp for rate limiting
+                    lastUpdateTime = Time.time;
+                    
+                    if (success)
+                    {
+                        if (Time.frameCount % 300 == 0)
+                        {
+                            Debug.Log($"Successfully updated virtual device pose");
+                        }
+                    }
+                    else
                     {
                         // Only log occasionally to avoid spamming the console
                         if (Time.frameCount % 300 == 0)
@@ -187,9 +213,6 @@ namespace CLOVR
                             Debug.LogWarning("Failed to update virtual device pose: " + VRInputEmulatorInterface.GetLastError());
                         }
                     }
-                    
-                    // Update the last update time
-                    lastUpdateTime = Time.time;
                 }
             }
         }

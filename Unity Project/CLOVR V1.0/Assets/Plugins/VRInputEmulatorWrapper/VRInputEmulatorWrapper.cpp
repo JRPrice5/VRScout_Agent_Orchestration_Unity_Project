@@ -416,6 +416,50 @@ bool UpdateVirtualDevicePose(uint32_t deviceId, VirtualDevicePose* pose)
     }
 }
 
+bool SetVirtualDeviceProperty(uint32_t deviceId, int propertyId, int value)
+{
+    // Quick check without locking
+    if (g_emulator == nullptr)
+    {
+        SetLastError("Emulator not initialized");
+        return false;
+    }
+    
+    try
+    {
+        // Lock only for the actual operation
+        {
+            std::lock_guard<std::mutex> lock(g_emulatorMutex);
+            g_lastError.clear();
+            
+            if (!g_emulator->isConnected())
+            {
+                g_lastError = "Emulator not connected";
+                return false;
+            }
+            
+            // Set the device property
+            g_emulator->setVirtualDeviceProperty(deviceId, static_cast<vr::ETrackedDeviceProperty>(propertyId), value);
+        }
+        return true;
+    }
+    catch (const vrinputemulator::vrinputemulator_exception& e)
+    {
+        SetLastError(std::string("VRInputEmulator error: ") + e.what());
+        return false;
+    }
+    catch (const std::exception& e)
+    {
+        SetLastError(std::string("Failed to set virtual device property: ") + e.what());
+        return false;
+    }
+    catch (...)
+    {
+        SetLastError("Failed to set virtual device property: Unknown error");
+        return false;
+    }
+}
+
 const char* GetEmulatorLastError()
 {
     std::lock_guard<std::mutex> lock(g_emulatorMutex);

@@ -67,6 +67,9 @@ namespace CLOVR.VRInputEmulator
         [DllImport("VRInputEmulatorWrapper")]
         private static extern bool UpdateVirtualDevicePose(uint deviceId, ref VirtualDevicePose pose);
         
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern bool SetVirtualDeviceProperty(uint deviceId, int propertyId, int value);
+        
         [DllImport("VRInputEmulatorWrapper", EntryPoint = "GetEmulatorLastError")]
         private static extern IntPtr GetLastErrorInternal();
         
@@ -195,6 +198,42 @@ namespace CLOVR.VRInputEmulator
             catch (Exception ex)
             {
                 Debug.LogError($"Error updating virtual device pose: {ex.Message}");
+                return false;
+            }
+        }
+        
+        // OpenVR property IDs
+        public enum EVRPropertyId
+        {
+            Prop_DeviceClass_Int32 = 1029
+        }
+        
+        // OpenVR device classes
+        public enum ETrackedDeviceClass
+        {
+            Invalid = 0,
+            HMD = 1,
+            Controller = 2,
+            GenericTracker = 3,
+            TrackingReference = 4,
+            DisplayRedirect = 5
+        }
+        
+        public static bool SetDeviceProperty(uint deviceId, EVRPropertyId propertyId, int value)
+        {
+            try
+            {
+                bool success = SetVirtualDeviceProperty(deviceId, (int)propertyId, value);
+                if (!success)
+                {
+                    string error = GetLastError();
+                    Debug.LogError($"Failed to set device property: {error}");
+                }
+                return success;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error setting device property: {ex.Message}");
                 return false;
             }
         }
