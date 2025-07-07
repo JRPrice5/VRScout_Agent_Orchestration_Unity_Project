@@ -2,6 +2,7 @@
 #include <string>
 #include <memory>
 #include <mutex>
+#include <chrono>
 
 // Include the OpenVR-InputEmulator headers
 // Note: You'll need to add the path to the OpenVR-InputEmulator headers in your project
@@ -13,10 +14,22 @@ static std::unique_ptr<vrinputemulator::VRInputEmulator> g_emulator = nullptr;
 static std::mutex g_emulatorMutex;
 static std::string g_lastError;
 
+// Rate limiting for pose updates
+static uint64_t g_lastUpdateTimeMs = 0;
+static uint64_t g_minUpdateIntervalMs = 5; // Minimum 5ms between updates (200Hz max)
+
 // Helper function to set last error
 void SetLastError(const std::string& error)
 {
+    std::lock_guard<std::mutex> lock(g_emulatorMutex);
     g_lastError = error;
+}
+
+// Helper function to get current time in milliseconds
+uint64_t GetCurrentTimeMs()
+{
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
 // Helper function to convert VirtualDevicePose to vr::DriverPose_t
@@ -91,66 +104,92 @@ vr::DriverPose_t ConvertToDriverPose(const VirtualDevicePose* pose)
 // Helper function to convert device type
 vrinputemulator::VirtualDeviceType ConvertDeviceType(int deviceType)
 {
-    switch (deviceType)
-    {
-    case VDT_HMD:
-        return vrinputemulator::VirtualDeviceType::TrackedDeviceClass_HMD;
-    case VDT_Controller:
-        return vrinputemulator::VirtualDeviceType::TrackedDeviceClass_Controller;
-    case VDT_Tracker:
-        return vrinputemulator::VirtualDeviceType::TrackedDeviceClass_GenericTracker;
-    default:
-        return vrinputemulator::VirtualDeviceType::TrackedDeviceClass_Controller;
-    }
+    // VRInputEmulator only supports TrackedController type (value 1)
+    // All device types are mapped to TrackedController
+    // The actual device behavior is determined by properties set later
+    return vrinputemulator::VirtualDeviceType::TrackedController;
 }
 
 extern "C" {
 
 bool InitializeEmulator()
 {
-    std::lock_guard<std::mutex> lock(g_emulatorMutex);
+    // First check if already initialized without locking
+    if (g_emulator != nullptr)
+    {
+        bool connected = false;
+        {
+            std::lock_guard<std::mutex> lock(g_emulatorMutex);
+            connected = g_emulator->isConnected();
+        }
+        if (connected) {
+            return true;
+        }
+    }
     
     try
     {
-        ClearLastError();
+        // Create the emulator instance outside the lock
+        auto tempEmulator = std::make_unique<vrinputemulator::VRInputEmulator>();
         
-        if (g_emulator != nullptr)
+        // Connect outside the lock if possible (depends on thread safety of the library)
+        tempEmulator->connect();
+        bool isConnected = tempEmulator->isConnected();
+        
+        // Now lock to update the global state
         {
-            // Already initialized
-            return true;
+            std::lock_guard<std::mutex> lock(g_emulatorMutex);
+            g_lastError.clear();
+            
+            // Double-check in case another thread initialized while we were working
+            if (g_emulator != nullptr && g_emulator->isConnected())
+            {
+                return true;
+            }
+            
+            // Update the global pointer
+            g_emulator = std::move(tempEmulator);
         }
         
-        g_emulator = std::make_unique<vrinputemulator::VRInputEmulator>();
-        g_emulator->connect();
-        
-        return g_emulator->isConnected();
+        return isConnected;
     }
     catch (const std::exception& e)
     {
         SetLastError(std::string("Failed to initialize emulator: ") + e.what());
-        g_emulator.reset();
         return false;
     }
     catch (...)
     {
         SetLastError("Failed to initialize emulator: Unknown error");
-        g_emulator.reset();
         return false;
     }
 }
 
 void ShutdownEmulator()
 {
-    std::lock_guard<std::mutex> lock(g_emulatorMutex);
+    // Create a local copy of the pointer to work with
+    std::unique_ptr<vrinputemulator::VRInputEmulator> localEmulator;
     
+    // Scope for the lock - minimize time holding the lock
+    {
+        std::lock_guard<std::mutex> lock(g_emulatorMutex);
+        g_lastError.clear();
+        
+        // Move the global pointer to our local variable and reset the global
+        localEmulator = std::move(g_emulator);
+    }
+    
+    // Now work with the local copy outside the lock
     try
     {
-        if (g_emulator != nullptr)
+        if (localEmulator != nullptr)
         {
-            g_emulator->disconnect();
-            g_emulator.reset();
+            if (localEmulator->isConnected())
+            {
+                localEmulator->disconnect();
+            }
+            // Let it be destroyed when this function exits
         }
-        ClearLastError();
     }
     catch (const std::exception& e)
     {
@@ -158,49 +197,59 @@ void ShutdownEmulator()
     }
     catch (...)
     {
-        SetLastError("Error during shutdown: Unknown error");
+        SetLastError("Unknown error during shutdown");
     }
 }
 
 bool IsConnected()
 {
-    std::lock_guard<std::mutex> lock(g_emulatorMutex);
+    // Quick check without locking
+    if (g_emulator == nullptr)
+    {
+        return false;
+    }
     
+    // Now lock for the actual check
     try
     {
-        return g_emulator != nullptr && g_emulator->isConnected();
+        std::lock_guard<std::mutex> lock(g_emulatorMutex);
+        g_lastError.clear();
+        return g_emulator->isConnected();
     }
     catch (...)
     {
+        SetLastError("Error checking connection status");
         return false;
     }
 }
 
 uint32_t CreateVirtualDevice(int deviceType, const char* serial)
 {
-    std::lock_guard<std::mutex> lock(g_emulatorMutex);
+    // Check parameters without locking
+    if (serial == nullptr)
+    {
+        SetLastError("Serial cannot be null");
+        return UINT32_MAX;
+    }
+    
+    // Prepare data outside the lock
+    vrinputemulator::VirtualDeviceType vdType = ConvertDeviceType(deviceType);
+    std::string serialStr(serial);
     
     try
     {
-        ClearLastError();
+        // Now lock for the actual operation
+        std::lock_guard<std::mutex> lock(g_emulatorMutex);
+        g_lastError.clear();
         
         if (g_emulator == nullptr || !g_emulator->isConnected())
         {
-            SetLastError("Emulator not connected");
+            g_lastError = "Emulator not connected";
             return UINT32_MAX;
         }
         
-        if (serial == nullptr)
-        {
-            SetLastError("Serial cannot be null");
-            return UINT32_MAX;
-        }
-        
-        vrinputemulator::VirtualDeviceType vdType = ConvertDeviceType(deviceType);
-        std::string serialStr(serial);
-        
+        // Create the device
         uint32_t deviceId = g_emulator->addVirtualDevice(vdType, serialStr);
-        
         return deviceId;
     }
     catch (const vrinputemulator::vrinputemulator_exception& e)
@@ -222,21 +271,31 @@ uint32_t CreateVirtualDevice(int deviceType, const char* serial)
 
 bool RemoveVirtualDevice(uint32_t deviceId)
 {
-    std::lock_guard<std::mutex> lock(g_emulatorMutex);
+    // Quick check without locking
+    if (g_emulator == nullptr)
+    {
+        SetLastError("Emulator not initialized");
+        return false;
+    }
     
     try
     {
-        ClearLastError();
-        
-        if (g_emulator == nullptr || !g_emulator->isConnected())
+        // Lock only for the actual operation
         {
-            SetLastError("Emulator not connected");
-            return false;
+            std::lock_guard<std::mutex> lock(g_emulatorMutex);
+            g_lastError.clear();
+            
+            if (!g_emulator->isConnected())
+            {
+                g_lastError = "Emulator not connected";
+                return false;
+            }
+            
+            // Note: The VRInputEmulator API doesn't have a direct remove function
+            // Virtual devices are typically removed when the emulator disconnects
+            // Ideally, we should implement proper device removal here if the API supports it
+            // For now, we'll just return true as cleanup happens automatically
         }
-        
-        // Note: The VRInputEmulator API doesn't have a direct remove function
-        // Virtual devices are typically removed when the emulator disconnects
-        // For now, we'll just return true as cleanup happens automatically
         return true;
     }
     catch (const std::exception& e)
@@ -253,19 +312,29 @@ bool RemoveVirtualDevice(uint32_t deviceId)
 
 bool PublishVirtualDevice(uint32_t deviceId)
 {
-    std::lock_guard<std::mutex> lock(g_emulatorMutex);
+    // Quick check without locking
+    if (g_emulator == nullptr)
+    {
+        SetLastError("Emulator not initialized");
+        return false;
+    }
     
     try
     {
-        ClearLastError();
-        
-        if (g_emulator == nullptr || !g_emulator->isConnected())
+        // Lock only for the actual operation
         {
-            SetLastError("Emulator not connected");
-            return false;
+            std::lock_guard<std::mutex> lock(g_emulatorMutex);
+            g_lastError.clear();
+            
+            if (!g_emulator->isConnected())
+            {
+                g_lastError = "Emulator not connected";
+                return false;
+            }
+            
+            // Publish the device
+            g_emulator->publishVirtualDevice(deviceId);
         }
-        
-        g_emulator->publishVirtualDevice(deviceId);
         return true;
     }
     catch (const vrinputemulator::vrinputemulator_exception& e)
@@ -287,26 +356,46 @@ bool PublishVirtualDevice(uint32_t deviceId)
 
 bool UpdateVirtualDevicePose(uint32_t deviceId, VirtualDevicePose* pose)
 {
-    std::lock_guard<std::mutex> lock(g_emulatorMutex);
+    // Apply rate limiting at the native level
+    uint64_t currentTimeMs = GetCurrentTimeMs();
+    if (currentTimeMs - g_lastUpdateTimeMs < g_minUpdateIntervalMs)
+    {
+        // Too soon since last update, skip this one
+        return true;
+    }
     
+    // Check for null pose without locking
+    if (pose == nullptr)
+    {
+        SetLastError("Pose cannot be null");
+        return false;
+    }
+    
+    // Prepare the driver pose outside the lock
+    vr::DriverPose_t driverPose = ConvertToDriverPose(pose);
+    
+    // Now acquire the lock only for the actual emulator operations
     try
     {
-        ClearLastError();
-        
-        if (g_emulator == nullptr || !g_emulator->isConnected())
+        // Use a scoped lock only for the critical section
         {
-            SetLastError("Emulator not connected");
-            return false;
-        }
+            std::lock_guard<std::mutex> lock(g_emulatorMutex);
+            
+            // Clear error before operations
+            g_lastError.clear();
+            
+            if (g_emulator == nullptr || !g_emulator->isConnected())
+            {
+                g_lastError = "Emulator not connected";
+                return false;
+            }
+            
+            // Update the pose with the emulator
+            g_emulator->setVirtualDevicePose(deviceId, driverPose);
+        } // Lock is released here
         
-        if (pose == nullptr)
-        {
-            SetLastError("Pose cannot be null");
-            return false;
-        }
-        
-        vr::DriverPose_t driverPose = ConvertToDriverPose(pose);
-        g_emulator->setVirtualDevicePose(deviceId, driverPose);
+        // Update the timestamp after successful update
+        g_lastUpdateTimeMs = currentTimeMs;
         
         return true;
     }
@@ -327,13 +416,15 @@ bool UpdateVirtualDevicePose(uint32_t deviceId, VirtualDevicePose* pose)
     }
 }
 
-const char* GetLastError()
+const char* GetEmulatorLastError()
 {
+    std::lock_guard<std::mutex> lock(g_emulatorMutex);
     return g_lastError.c_str();
 }
 
 void ClearLastError()
 {
+    std::lock_guard<std::mutex> lock(g_emulatorMutex);
     g_lastError.clear();
 }
 

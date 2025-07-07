@@ -54,6 +54,6 @@ extern "C" {
     VRINPUTEMULATORWRAPPER_API bool UpdateVirtualDevicePose(uint32_t deviceId, VirtualDevicePose* pose);
 
     // Utility functions
-    VRINPUTEMULATORWRAPPER_API const char* GetLastError();
+    VRINPUTEMULATORWRAPPER_API const char* GetEmulatorLastError();
     VRINPUTEMULATORWRAPPER_API void ClearLastError();
 }

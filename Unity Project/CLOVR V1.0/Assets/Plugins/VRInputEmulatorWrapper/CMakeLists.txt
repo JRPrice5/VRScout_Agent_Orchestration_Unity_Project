@@ -1,72 +1,119 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.10)
 project(VRInputEmulatorWrapper)
 
 # Set C++ standard
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 14)  # Use C++14 which is compatible with VS2015/v140
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Define the library
-add_library(VRInputEmulatorWrapper SHARED
-    VRInputEmulatorWrapper.cpp
-    VRInputEmulatorWrapper.h
-)
+# Specify the v140 toolset (Visual Studio 2015) for compatibility with Boost 1.63.0
+set(CMAKE_GENERATOR_TOOLSET "v140" CACHE STRING "Platform toolset" FORCE)
 
-# Set preprocessor definitions
-target_compile_definitions(VRInputEmulatorWrapper PRIVATE VRINPUTEMULATORWRAPPER_EXPORTS)
+# Specify Windows SDK version if needed
+set(CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION "10.0.18362.0" CACHE STRING "Windows SDK version" FORCE)
+
+# Set output directories for libraries and executables
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # Find OpenVR
 find_path(OPENVR_INCLUDE_DIR
     NAMES openvr.h
     PATHS
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../ThirdParty/openvr/headers
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../../../ThirdParty/openvr/headers
+        "D:/C-Project/clovr/Unity Project/CLOVR V1.0/Assets/ThirdParty/openvr/headers"
         "C:/Program Files/OpenVR/headers"
         "C:/OpenVR/headers"
     PATH_SUFFIXES openvr
+    REQUIRED
 )
 
 find_library(OPENVR_LIBRARY
     NAMES openvr_api
     PATHS
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../../ThirdParty/openvr/lib/win64
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../../../ThirdParty/openvr/lib/win64
+        "D:/C-Project/clovr/Unity Project/CLOVR V1.0/Assets/ThirdParty/openvr/lib/win64"
         "C:/Program Files/OpenVR/lib/win64"
         "C:/OpenVR/lib/win64"
-)
-
-# Find VRInputEmulator (you'll need to adjust these paths)
-find_path(VRINPUTEMULATOR_INCLUDE_DIR
-    NAMES vrinputemulator.h
-    PATHS
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../../ThirdParty/OpenVR-InputEmulator/client_api/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../../../ThirdParty/OpenVR-InputEmulator/client_api/include
-        "C:/Program Files/OpenVR-InputEmulator/include"
-        "C:/OpenVR-InputEmulator/include"
-)
-
-find_library(VRINPUTEMULATOR_LIBRARY
-    NAMES vrinputemulator
-    PATHS
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../../ThirdParty/OpenVR-InputEmulator/client_api/lib
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../../../ThirdParty/OpenVR-InputEmulator/client_api/lib
-        "C:/Program Files/OpenVR-InputEmulator/lib"
-        "C:/OpenVR-InputEmulator/lib"
+    REQUIRED
 )
 
 # Find Boost (required by VRInputEmulator)
-find_package(Boost REQUIRED COMPONENTS system)
+# Set Boost search paths to the specific installation
+set(BOOST_ROOT "D:/C-Project/clovr/Unity Project/CLOVR V1.0/Assets/ThirdParty/boost_1_63_0")
+set(BOOST_INCLUDEDIR "${BOOST_ROOT}")
+set(BOOST_LIBRARYDIR "${BOOST_ROOT}/lib64-msvc-14.0")
+set(Boost_USE_STATIC_LIBS ON)
+set(Boost_USE_MULTITHREADED ON)
+set(Boost_USE_STATIC_RUNTIME OFF)
+set(Boost_NO_SYSTEM_PATHS ON)
+set(Boost_DEBUG ON)
 
-# Include directories
-target_include_directories(VRInputEmulatorWrapper PRIVATE
+# Explicitly find all required Boost components
+find_package(Boost 1.63.0 COMPONENTS system date_time REQUIRED)
+
+# Manually specify Boost library paths if find_package doesn't work correctly
+if(NOT Boost_FOUND OR NOT Boost_SYSTEM_FOUND OR NOT Boost_DATE_TIME_FOUND)
+    message(STATUS "Manually setting Boost library paths")
+    set(Boost_INCLUDE_DIRS "${BOOST_INCLUDEDIR}")
+    set(Boost_LIBRARY_DIRS "${BOOST_LIBRARYDIR}")
+    set(Boost_SYSTEM_LIBRARY "${BOOST_LIBRARYDIR}/libboost_system-vc140-mt-1_63.lib")
+    set(Boost_DATE_TIME_LIBRARY "${BOOST_LIBRARYDIR}/libboost_date_time-vc140-mt-1_63.lib")
+    set(Boost_LIBRARIES ${Boost_SYSTEM_LIBRARY} ${Boost_DATE_TIME_LIBRARY})
+endif()
+
+message(STATUS "Found Boost: ${Boost_INCLUDE_DIRS}")
+
+# First, build the VRInputEmulator library from source
+set(VRINPUTEMULATOR_SOURCE_DIR "D:/C-Project/clovr/Unity Project/CLOVR V1.0/Assets/ThirdParty/OpenVR-InputEmulator/lib_vrinputemulator")
+
+# Build the VRInputEmulator library from source
+add_library(vrinputemulator STATIC
+    ${VRINPUTEMULATOR_SOURCE_DIR}/src/vrinputemulator.cpp
+)
+
+target_include_directories(vrinputemulator PUBLIC
+    ${VRINPUTEMULATOR_SOURCE_DIR}/include
     ${OPENVR_INCLUDE_DIR}
-    ${VRINPUTEMULATOR_INCLUDE_DIR}
     ${Boost_INCLUDE_DIRS}
 )
+
+target_link_libraries(vrinputemulator
+    ${OPENVR_LIBRARY}
+    ${Boost_LIBRARIES}
+    "${BOOST_LIBRARYDIR}/libboost_date_time-vc140-mt-1_63.lib"
+    "${BOOST_LIBRARYDIR}/libboost_system-vc140-mt-1_63.lib"
+)
+
+# Define export macro for VRInputEmulator
+target_compile_definitions(vrinputemulator PRIVATE
+    VRINPUTEMULATOR_EXPORTS
+)
+
+# Now define our wrapper library
+add_library(VRInputEmulatorWrapper SHARED
+    VRInputEmulatorWrapper.cpp
+    VRInputEmulatorWrapper.h
+)
+
+# Set preprocessor definitions
+target_compile_definitions(VRInputEmulatorWrapper PRIVATE 
+    VRINPUTEMULATORWRAPPER_EXPORTS
+)
+
+# Include directories for wrapper
+target_include_directories(VRInputEmulatorWrapper PRIVATE
+    ${OPENVR_INCLUDE_DIR}
+    ${VRINPUTEMULATOR_SOURCE_DIR}/include
+    ${Boost_INCLUDE_DIRS}
+)
+
+# Add dependency to ensure vrinputemulator is built first
+add_dependencies(VRInputEmulatorWrapper vrinputemulator)
 
 # Link libraries
 target_link_libraries(VRInputEmulatorWrapper
     ${OPENVR_LIBRARY}
-    ${VRINPUTEMULATOR_LIBRARY}
+    vrinputemulator
     ${Boost_LIBRARIES}
 )
 
@@ -77,26 +124,7 @@ set_target_properties(VRInputEmulatorWrapper PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-# Copy dependencies to output directory (you may need to adjust these paths)
-if(WIN32)
-    # Copy OpenVR DLL
-    add_custom_command(TARGET VRInputEmulatorWrapper POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../../ThirdParty/openvr/bin/win64/openvr_api.dll"
-        $<TARGET_FILE_DIR:VRInputEmulatorWrapper>
-        COMMENT "Copying OpenVR DLL"
-    )
-    
-    # Copy VRInputEmulator DLL if it exists
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../ThirdParty/OpenVR-InputEmulator/bin/vrinputemulator.dll")
-        add_custom_command(TARGET VRInputEmulatorWrapper POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/../../../ThirdParty/OpenVR-InputEmulator/bin/vrinputemulator.dll"
-            $<TARGET_FILE_DIR:VRInputEmulatorWrapper>
-            COMMENT "Copying VRInputEmulator DLL"
-        )
-    endif()
-endif()
+# Note: DLL copying removed as dependencies are statically linked
 
 # Print found libraries for debugging
 message(STATUS "OpenVR Include Dir: ${OPENVR_INCLUDE_DIR}")
