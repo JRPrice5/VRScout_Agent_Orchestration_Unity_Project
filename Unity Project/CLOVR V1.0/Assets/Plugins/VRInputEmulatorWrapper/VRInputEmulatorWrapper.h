@@ -31,6 +31,25 @@ struct VirtualDevicePose
     int trackingResult;
 };
 
+// Structure for virtual device info
+struct VirtualDeviceInfo
+{
+    uint32_t virtualDeviceId;
+    uint32_t openvrDeviceId;
+    int deviceType;
+    char deviceSerial[128]; // Buffer for the device serial string
+};
+
+// Structure for controller state that matches Valve.VR.VRControllerState_t
+struct VirtualControllerState
+{
+    uint32_t unPacketNum;
+    uint64_t ulButtonPressed;
+    uint64_t ulButtonTouched;
+    // VRControllerAxis_t rAxis[5] - we'll use a flat array for simplicity
+    float rAxis[10]; // 5 axes with x,y values each
+};
+
 // Device types
 enum VirtualDeviceType
 {
@@ -54,7 +73,17 @@ extern "C" {
     VRINPUTEMULATORWRAPPER_API bool UpdateVirtualDevicePose(uint32_t deviceId, VirtualDevicePose* pose);
     
     // Device properties
-    VRINPUTEMULATORWRAPPER_API bool SetVirtualDeviceProperty(uint32_t deviceId, int propertyId, int value);
+    VRINPUTEMULATORWRAPPER_API bool SetVirtualDeviceProperty(uint32_t deviceId, int propertyId, int32_t value);
+    VRINPUTEMULATORWRAPPER_API bool SetVirtualDevicePropertyUint64(uint32_t deviceId, int propertyId, uint64_t value);
+    VRINPUTEMULATORWRAPPER_API bool SetVirtualDevicePropertyFloat(uint32_t deviceId, int propertyId, float value);
+    VRINPUTEMULATORWRAPPER_API bool SetVirtualDevicePropertyBool(uint32_t deviceId, int propertyId, bool value);
+    VRINPUTEMULATORWRAPPER_API bool SetVirtualDevicePropertyString(uint32_t deviceId, int propertyId, const char* value);
+
+    // Device information functions
+    VRINPUTEMULATORWRAPPER_API uint32_t GetVirtualDeviceCount();
+    VRINPUTEMULATORWRAPPER_API bool GetVirtualDeviceInfo(uint32_t deviceId, VirtualDeviceInfo* info);
+    VRINPUTEMULATORWRAPPER_API bool GetVirtualDevicePose(uint32_t deviceId, VirtualDevicePose* pose);
+    VRINPUTEMULATORWRAPPER_API bool GetVirtualControllerState(uint32_t deviceId, VirtualControllerState* state);
 
     // Utility functions
     VRINPUTEMULATORWRAPPER_API const char* GetEmulatorLastError();

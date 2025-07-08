@@ -1,6 +1,7 @@
 using UnityEngine;
 using CLOVR.VRInputEmulator;
 using System.Collections;
+using System;
 
 namespace CLOVR
 {
@@ -16,8 +17,10 @@ namespace CLOVR
         private VRInputEmulatorInterface.VirtualDeviceType deviceType = VRInputEmulatorInterface.VirtualDeviceType.Controller;
         
         private VirtualDevicePoseManager poseManager;
-        private uint deviceId = uint.MaxValue;
-        private bool deviceCreated = false;
+        private uint hmdDeviceId = uint.MaxValue;
+        private uint controllerDeviceId = uint.MaxValue;
+        private bool hmdCreated = false;
+        private bool controllerCreated = false;
         
         // Rate limiting
         [SerializeField]
@@ -90,17 +93,66 @@ namespace CLOVR
                 {
                     Debug.Log("Connection verified. Creating virtual device...");
                     
-                    // Create the virtual device
-                    deviceId = poseManager.CreateVirtualDevice(deviceType);
-                    deviceCreated = (deviceId != uint.MaxValue);
+                    // First create a virtual HMD (required by SteamVR)
+                    hmdDeviceId = poseManager.CreateVirtualDevice(VRInputEmulatorInterface.VirtualDeviceType.HMD);
+                    hmdCreated = (hmdDeviceId != uint.MaxValue);
                     
-                    if (deviceCreated)
+                    if (hmdCreated)
                     {
-                        Debug.Log($"Created virtual {deviceType} with ID: {deviceId}");
+                        Debug.Log($"Created virtual HMD with ID: {hmdDeviceId}");
+                        
+                        // Set all required HMD properties before publishing
+                        if (SetRequiredHmdProperties(hmdDeviceId))
+                        {
+                            // Publish the HMD to make it visible to OpenVR
+                            if (poseManager.PublishVirtualDevice(hmdDeviceId))
+                            {
+                                Debug.Log($"Published virtual HMD with ID: {hmdDeviceId}");
+                                
+                                // Now create the controller
+                                controllerDeviceId = poseManager.CreateVirtualDevice(VRInputEmulatorInterface.VirtualDeviceType.Controller);
+                                controllerCreated = (controllerDeviceId != uint.MaxValue);
+                                
+                                if (controllerCreated)
+                                {
+                                    Debug.Log($"Created virtual Controller with ID: {controllerDeviceId}");
+                                    
+                                    // Set all required controller properties before publishing
+                                    if (SetRequiredDeviceProperties(controllerDeviceId))
+                                    {
+                                        // Publish the controller to make it visible to OpenVR
+                                        if (poseManager.PublishVirtualDevice(controllerDeviceId))
+                                        {
+                                            Debug.Log($"Published virtual Controller with ID: {controllerDeviceId}");
+                                        }
+                                        else
+                                        {
+                                            Debug.LogError("Failed to publish virtual Controller");
+                                        }
+                                    }
+                                    else
+                                    {
+                                        Debug.LogError("Failed to set required controller properties");
+                                    }
+                                }
+                                else
+                                {
+                                    Debug.LogError("Failed to create virtual Controller");
+                                }
+                            }
+                            else
+                            {
+                                Debug.LogError("Failed to publish virtual HMD");
+                            }
+                        }
+                        else
+                        {
+                            Debug.LogError("Failed to set required HMD properties");
+                        }
                     }
                     else
                     {
-                        Debug.LogError($"Failed to create virtual {deviceType}. Error: {VRInputEmulatorInterface.GetLastError()}");
+                        Debug.LogError($"Failed to create virtual HMD. Error: {VRInputEmulatorInterface.GetLastError()}");
                     }
                 }
                 else
@@ -116,13 +168,9 @@ namespace CLOVR
 
         private void Update()
         {
-            // Check if deviceTransform is assigned
-            if (deviceTransform == null)
+            // Only update if we have valid devices and transform
+            if ((!hmdCreated && !controllerCreated) || deviceTransform == null)
             {
-                if (Time.frameCount % 300 == 0)
-                {
-                    Debug.LogError("deviceTransform is not assigned! Please assign a Transform in the Inspector.");
-                }
                 return;
             }
             
@@ -150,77 +198,69 @@ namespace CLOVR
                 lastRenderTime = Time.time;
             }
             
-            // Update the device pose if it was created successfully, but only at the specified rate
-            if (deviceCreated && deviceTransform != null)
+            // Update the device poses
+            if (Time.time - lastUpdateTime >= updateInterval)
             {
-                // Get current position and rotation
+                // Get the current position and rotation
                 Vector3 position = deviceTransform.position;
                 Quaternion rotation = deviceTransform.rotation;
                 
-                // Determine if we need to update based on our rate limiting
-                float currentInterval = updateInterval;
+                // Calculate velocity and angular velocity
+                Vector3 velocity = Vector3.zero;
+                Vector3 angularVelocity = Vector3.zero;
                 
-                // Apply adaptive rate limiting if enabled
-                if (enableAdaptiveRateLimiting)
+                if (Time.deltaTime > 0)
                 {
-                    // Check if there's significant movement
-                    bool hasSignificantMovement = 
-                        Vector3.Distance(position, lastPosition) > movementThreshold ||
-                        Quaternion.Angle(rotation, lastRotation) > 0.5f;
+                    velocity = (position - lastPosition) / Time.deltaTime;
                     
-                    // Use slower update rate when not moving much
-                    if (!hasSignificantMovement && minUpdateRate < updateRate)
+                    // Calculate angular velocity (simplified)
+                    Quaternion deltaRotation = rotation * Quaternion.Inverse(lastRotation);
+                    float angle;
+                    Vector3 axis;
+                    deltaRotation.ToAngleAxis(out angle, out axis);
+                    
+                    // Convert from degrees to radians
+                    angle *= Mathf.Deg2Rad;
+                    
+                    // Adjust for the case where the angle is very small
+                    if (!float.IsNaN(angle) && !float.IsInfinity(angle))
                     {
-                        currentInterval = 1f / minUpdateRate;
+                        angularVelocity = axis * angle / Time.deltaTime;
                     }
                 }
                 
-                // Check if it's time to update based on our rate limiting
-                if (Time.time - lastUpdateTime >= currentInterval)
+                // Update both device poses
+                if (hmdCreated)
                 {
-                    // Log update attempt
-                    if (Time.frameCount % 300 == 0)
-                    {
-                        Debug.Log($"Updating pose at time {Time.time}, position: {position}, rotation: {rotation.eulerAngles}");
-                    }
-                    
-                    // Cache the current transform data for next comparison
-                    lastPosition = position;
-                    lastRotation = rotation;
-                    
-                    // Get velocity (could be calculated from position changes over time for more accuracy)
-                    Vector3 velocity = deviceTransform.GetComponent<Rigidbody>()?.velocity ?? Vector3.zero;
-                    Vector3 angularVelocity = deviceTransform.GetComponent<Rigidbody>()?.angularVelocity ?? Vector3.zero;
-                    
-                    // Update the pose
-                    bool success = poseManager.UpdateVirtualDevicePose(deviceType, position, rotation, velocity, angularVelocity);
-                    
-                    // Update the timestamp for rate limiting
-                    lastUpdateTime = Time.time;
-                    
-                    if (success)
-                    {
-                        if (Time.frameCount % 300 == 0)
-                        {
-                            Debug.Log($"Successfully updated virtual device pose");
-                        }
-                    }
-                    else
-                    {
-                        // Only log occasionally to avoid spamming the console
-                        if (Time.frameCount % 300 == 0)
-                        {
-                            Debug.LogWarning("Failed to update virtual device pose: " + VRInputEmulatorInterface.GetLastError());
-                        }
-                    }
+                    // For HMD, position it slightly above the controller
+                    Vector3 hmdPosition = position + new Vector3(0, 0.15f, 0);
+                    poseManager.UpdateVirtualDevicePose(VRInputEmulatorInterface.VirtualDeviceType.HMD, hmdPosition, rotation, velocity, angularVelocity);
                 }
+                
+                if (controllerCreated)
+                {
+                    poseManager.UpdateVirtualDevicePose(VRInputEmulatorInterface.VirtualDeviceType.Controller, position, rotation, velocity, angularVelocity);
+                }
+                
+                // Log update attempt
+                if (Time.frameCount % 300 == 0)
+                {
+                    Debug.Log($"Updating pose at time {Time.time}, position: {position}, rotation: {rotation.eulerAngles}");
+                }
+                
+                // Cache the current transform data for next comparison
+                lastPosition = position;
+                lastRotation = rotation;
+                
+                // Update the timestamp for rate limiting
+                lastUpdateTime = Time.time;
             }
         }
 
         private void OnDestroy()
         {
             // Clean up when the script is destroyed
-            if (poseManager != null)
+            if (poseManager != null && (hmdCreated || controllerCreated))
             {
                 poseManager.CleanupVirtualDevices();
             }
@@ -228,6 +268,183 @@ namespace CLOVR
             // Reset application settings
             QualitySettings.vSyncCount = 1; // Default VSync
             Application.targetFrameRate = -1; // Default frame rate
+        }
+        
+        /// <summary>
+        /// Sets all the required device properties for the virtual HMD
+        /// </summary>
+        /// <param name="deviceId">The device ID to set properties for</param>
+        /// <returns>True if all properties were set successfully</returns>
+        private bool SetRequiredHmdProperties(uint deviceId)
+        {
+            try
+            {
+                bool success = true;
+                
+                // String properties
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1000, "CLOVR_Virtual_HMD"); // Prop_TrackingSystemName_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1001, "1.0.0"); // Prop_ModelNumber_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1002, "CLOVR Virtual HMD"); // Prop_SerialNumber_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1003, "CLOVR"); // Prop_RenderModelName_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1005, "CLOVR"); // Prop_ManufacturerName_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1037, "vr_hmd"); // Prop_InputProfilePath_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1054, "CLOVR_Virtual_HMD"); // Prop_ActualTrackingSystemName_String
+                
+                // Bool properties
+                success &= VRInputEmulatorInterface.SetDevicePropertyBool(deviceId, 1004, true); // Prop_WillDriftInYaw_Bool
+                success &= VRInputEmulatorInterface.SetDevicePropertyBool(deviceId, 1010, false); // Prop_DeviceIsWireless_Bool
+                success &= VRInputEmulatorInterface.SetDevicePropertyBool(deviceId, 1011, false); // Prop_DeviceIsCharging_Bool
+                success &= VRInputEmulatorInterface.SetDevicePropertyBool(deviceId, 1027, true); // Prop_DeviceCanPowerOff_Bool
+                success &= VRInputEmulatorInterface.SetDevicePropertyBool(deviceId, 2000, true); // Prop_ReportsTimeSinceVSync_Bool
+                success &= VRInputEmulatorInterface.SetDevicePropertyBool(deviceId, 2007, false); // Prop_IsOnDesktop_Bool
+                
+                // Float properties
+                success &= VRInputEmulatorInterface.SetDevicePropertyFloat(deviceId, 1012, 1.0f); // Prop_DeviceBatteryPercentage_Float
+                success &= VRInputEmulatorInterface.SetDevicePropertyFloat(deviceId, 2001, 0.011f); // Prop_SecondsFromVsyncToPhotons_Float
+                success &= VRInputEmulatorInterface.SetDevicePropertyFloat(deviceId, 2002, 90.0f); // Prop_DisplayFrequency_Float
+                
+                // Int32 properties
+                success &= VRInputEmulatorInterface.SetDeviceProperty(deviceId, 1029, 1); // Prop_DeviceClass_Int32 = HMD (1)
+                
+                // Set the device connection status
+                // Get the current pose
+                VRInputEmulatorInterface.VirtualDevicePose pose = new VRInputEmulatorInterface.VirtualDevicePose();
+                if (VRInputEmulatorInterface.GetDevicePose(deviceId, ref pose))
+                {
+                    // Set the device as connected and the pose as valid
+                    pose.deviceIsConnected = true;
+                    pose.poseIsValid = true;
+                    
+                    // Update the pose to reflect the connection status
+                    success &= VRInputEmulatorInterface.UpdatePose(deviceId, ref pose);
+                    
+                    if (success)
+                    {
+                        Debug.Log("Successfully set HMD connection status");
+                    }
+                    else
+                    {
+                        Debug.LogError("Failed to set HMD connection status");
+                    }
+                }
+                else
+                {
+                    Debug.LogError("Failed to get HMD pose");
+                    success = false;
+                }
+                
+                if (success)
+                {
+                    Debug.Log("Successfully set all HMD properties");
+                }
+                else
+                {
+                    Debug.LogError("Failed to set one or more HMD properties");
+                }
+                
+                return success;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"Error setting HMD properties: {ex.Message}");
+                return false;
+            }
+        }
+        
+        /// <summary>
+        /// Sets all the required device properties for the virtual controller
+        /// </summary>
+        /// <param name="deviceId">The device ID to set properties for</param>
+        /// <returns>True if all properties were set successfully</returns>
+        private bool SetRequiredDeviceProperties(uint deviceId)
+        {
+            try
+            {
+                Debug.Log("Setting controller device properties...");
+                
+                bool success = true;
+                
+                // String properties
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1000, "lighthouse"); // Prop_TrackingSystemName_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1001, "CLOVR Virtual Controller"); // Prop_ModelNumber_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1002, "CLOVR_VIRTUAL_CONTROLLER"); // Prop_SerialNumber_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1003, "vr_controller_vive_1_5"); // Prop_RenderModelName_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1005, "CLOVR"); // Prop_ManufacturerName_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1037, "vive_controller"); // Prop_InputProfilePath_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 1054, "lighthouse"); // Prop_ActualTrackingSystemName_String
+                
+                // Icon properties
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 5001, "{htc}controller_status_off.png"); // Prop_NamedIconPathDeviceOff_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 5002, "{htc}controller_status_searching.gif"); // Prop_NamedIconPathDeviceSearching_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 5003, "{htc}controller_status_searching_alert.gif"); // Prop_NamedIconPathDeviceSearchingAlert_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 5004, "{htc}controller_status_ready.png"); // Prop_NamedIconPathDeviceReady_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 5005, "{htc}controller_status_ready_alert.png"); // Prop_NamedIconPathDeviceReadyAlert_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 5006, "{htc}controller_status_error.png"); // Prop_NamedIconPathDeviceNotReady_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 5007, "{htc}controller_status_standby.png"); // Prop_NamedIconPathDeviceStandby_String
+                success &= VRInputEmulatorInterface.SetDevicePropertyString(deviceId, 5008, "{htc}controller_status_ready_low.png"); // Prop_NamedIconPathDeviceAlertLow_String
+                
+                // Bool properties
+                success &= VRInputEmulatorInterface.SetDevicePropertyBool(deviceId, 1004, false); // Prop_WillDriftInYaw_Bool
+                success &= VRInputEmulatorInterface.SetDevicePropertyBool(deviceId, 1010, true); // Prop_DeviceIsWireless_Bool
+                success &= VRInputEmulatorInterface.SetDevicePropertyBool(deviceId, 1011, false); // Prop_DeviceIsCharging_Bool
+                success &= VRInputEmulatorInterface.SetDevicePropertyBool(deviceId, 1027, true); // Prop_DeviceCanPowerOff_Bool
+                
+                // Uint64 properties - SupportedButtons bitmask
+                success &= VRInputEmulatorInterface.SetDevicePropertyUint64(deviceId, 3001, 12884901895); // Prop_SupportedButtons_Uint64
+                
+                // Int32 properties
+                success &= VRInputEmulatorInterface.SetDeviceProperty(deviceId, 1029, 2); // Prop_DeviceClass_Int32 = Controller (2)
+                success &= VRInputEmulatorInterface.SetDeviceProperty(deviceId, 3002, 1); // Prop_Axis0Type_Int32 = Trackpad
+                success &= VRInputEmulatorInterface.SetDeviceProperty(deviceId, 3003, 3); // Prop_Axis1Type_Int32 = Trigger
+                success &= VRInputEmulatorInterface.SetDeviceProperty(deviceId, 3004, 0); // Prop_Axis2Type_Int32 = None
+                success &= VRInputEmulatorInterface.SetDeviceProperty(deviceId, 3005, 0); // Prop_Axis3Type_Int32 = None
+                success &= VRInputEmulatorInterface.SetDeviceProperty(deviceId, 3007, 1); // Prop_ControllerRoleHint_Int32 = Right hand
+                success &= VRInputEmulatorInterface.SetDeviceProperty(deviceId, 3006, 0);
+                success &= VRInputEmulatorInterface.SetDeviceProperty(deviceId, 3007, 0);
+                
+                // Set the device connection status
+                // Get the current pose
+                VRInputEmulatorInterface.VirtualDevicePose pose = new VRInputEmulatorInterface.VirtualDevicePose();
+                if (VRInputEmulatorInterface.GetDevicePose(deviceId, ref pose))
+                {
+                    // Set the device as connected and the pose as valid
+                    pose.deviceIsConnected = true;
+                    pose.poseIsValid = true;
+                    
+                    // Update the pose to reflect the connection status
+                    success &= VRInputEmulatorInterface.UpdatePose(deviceId, ref pose);
+                    
+                    if (success)
+                    {
+                        Debug.Log("Successfully set device connection status");
+                    }
+                    else
+                    {
+                        Debug.LogError("Failed to set device connection status");
+                    }
+                }
+                else
+                {
+                    Debug.LogError("Failed to get device pose");
+                    success = false;
+                }
+                
+                if (success)
+                {
+                    Debug.Log("Successfully set all device properties");
+                }
+                else
+                {
+                    Debug.LogError("Failed to set one or more device properties");
+                }
+                
+                return success;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"Error setting device properties: {ex.Message}");
+                return false;
+            }
         }
         
         // Coroutine to monitor GPU usage and adjust rendering settings accordingly

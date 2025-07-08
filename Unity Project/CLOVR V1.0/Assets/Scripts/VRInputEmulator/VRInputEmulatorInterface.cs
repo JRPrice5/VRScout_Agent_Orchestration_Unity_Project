@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
+using Valve.VR;
 
 namespace CLOVR.VRInputEmulator
 {
@@ -36,6 +37,19 @@ namespace CLOVR.VRInputEmulator
             
             public int trackingResult;
         }
+        
+        // Structure for virtual device info that matches the native VirtualDeviceInfo struct
+        [StructLayout(LayoutKind.Sequential)]
+        public struct VirtualDeviceInfo
+        {
+            public uint virtualDeviceId;
+            public uint openvrDeviceId;
+            public int deviceType;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string deviceSerial;
+        }
+        
+        // We're using Valve.VR.VRControllerState_t instead of defining our own VirtualControllerState
 
         // Device types enum matching the native enum
         public enum VirtualDeviceType
@@ -69,6 +83,30 @@ namespace CLOVR.VRInputEmulator
         
         [DllImport("VRInputEmulatorWrapper")]
         private static extern bool SetVirtualDeviceProperty(uint deviceId, int propertyId, int value);
+        
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern bool SetVirtualDevicePropertyUint64(uint deviceId, int propertyId, ulong value);
+        
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern bool SetVirtualDevicePropertyFloat(uint deviceId, int propertyId, float value);
+        
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern bool SetVirtualDevicePropertyBool(uint deviceId, int propertyId, bool value);
+        
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern bool SetVirtualDevicePropertyString(uint deviceId, int propertyId, string value);
+        
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern uint GetVirtualDeviceCount();
+        
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern bool GetVirtualDeviceInfo(uint deviceId, ref VirtualDeviceInfo info);
+        
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern bool GetVirtualDevicePose(uint deviceId, ref VirtualDevicePose pose);
+        
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern bool GetVirtualControllerState(uint deviceId, ref VRControllerState_t state);
         
         [DllImport("VRInputEmulatorWrapper", EntryPoint = "GetEmulatorLastError")]
         private static extern IntPtr GetLastErrorInternal();
@@ -202,24 +240,9 @@ namespace CLOVR.VRInputEmulator
             }
         }
         
-        // OpenVR property IDs
-        public enum EVRPropertyId
-        {
-            Prop_DeviceClass_Int32 = 1029
-        }
+        // We're using Valve.VR.ETrackedDeviceClass and property enums instead of defining our own
         
-        // OpenVR device classes
-        public enum ETrackedDeviceClass
-        {
-            Invalid = 0,
-            HMD = 1,
-            Controller = 2,
-            GenericTracker = 3,
-            TrackingReference = 4,
-            DisplayRedirect = 5
-        }
-        
-        public static bool SetDeviceProperty(uint deviceId, EVRPropertyId propertyId, int value)
+        public static bool SetDeviceProperty(uint deviceId, int propertyId, int value)
         {
             try
             {
@@ -234,6 +257,152 @@ namespace CLOVR.VRInputEmulator
             catch (Exception ex)
             {
                 Debug.LogError($"Error setting device property: {ex.Message}");
+                return false;
+            }
+        }
+        
+        public static bool SetDevicePropertyUint64(uint deviceId, int propertyId, ulong value)
+        {
+            try
+            {
+                bool success = SetVirtualDevicePropertyUint64(deviceId, (int)propertyId, value);
+                if (!success)
+                {
+                    string error = GetLastError();
+                    Debug.LogError($"Failed to set device property uint64: {error}");
+                }
+                return success;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error setting device property uint64: {ex.Message}");
+                return false;
+            }
+        }
+        
+        public static bool SetDevicePropertyFloat(uint deviceId, int propertyId, float value)
+        {
+            try
+            {
+                bool success = SetVirtualDevicePropertyFloat(deviceId, (int)propertyId, value);
+                if (!success)
+                {
+                    string error = GetLastError();
+                    Debug.LogError($"Failed to set device property float: {error}");
+                }
+                return success;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error setting device property float: {ex.Message}");
+                return false;
+            }
+        }
+        
+        public static bool SetDevicePropertyBool(uint deviceId, int propertyId, bool value)
+        {
+            try
+            {
+                bool success = SetVirtualDevicePropertyBool(deviceId, (int)propertyId, value);
+                if (!success)
+                {
+                    string error = GetLastError();
+                    Debug.LogError($"Failed to set device property bool: {error}");
+                }
+                return success;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error setting device property bool: {ex.Message}");
+                return false;
+            }
+        }
+        
+        public static bool SetDevicePropertyString(uint deviceId, int propertyId, string value)
+        {
+            try
+            {
+                bool success = SetVirtualDevicePropertyString(deviceId, (int)propertyId, value);
+                if (!success)
+                {
+                    string error = GetLastError();
+                    Debug.LogError($"Failed to set device property string: {error}");
+                }
+                return success;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error setting device property string: {ex.Message}");
+                return false;
+            }
+        }
+        
+        public static uint GetDeviceCount()
+        {
+            try
+            {
+                return GetVirtualDeviceCount();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error getting virtual device count: {ex.Message}");
+                return 0;
+            }
+        }
+        
+        public static bool GetDeviceInfo(uint deviceId, ref VirtualDeviceInfo info)
+        {
+            try
+            {
+                bool success = GetVirtualDeviceInfo(deviceId, ref info);
+                if (!success)
+                {
+                    string error = GetLastError();
+                    Debug.LogError($"Failed to get virtual device info: {error}");
+                }
+                return success;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error getting virtual device info: {ex.Message}");
+                return false;
+            }
+        }
+        
+        public static bool GetDevicePose(uint deviceId, ref VirtualDevicePose pose)
+        {
+            try
+            {
+                bool success = GetVirtualDevicePose(deviceId, ref pose);
+                if (!success)
+                {
+                    string error = GetLastError();
+                    Debug.LogError($"Failed to get virtual device pose: {error}");
+                }
+                return success;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error getting virtual device pose: {ex.Message}");
+                return false;
+            }
+        }
+        
+        public static bool GetControllerState(uint deviceId, ref VRControllerState_t state)
+        {
+            try
+            {
+                bool success = GetVirtualControllerState(deviceId, ref state);
+                if (!success)
+                {
+                    string error = GetLastError();
+                    Debug.LogError($"Failed to get virtual controller state: {error}");
+                }
+                return success;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error getting virtual controller state: {ex.Message}");
                 return false;
             }
         }

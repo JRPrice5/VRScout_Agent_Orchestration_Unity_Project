@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using CLOVR.VRInputEmulator;
+using Valve.VR;
 
 namespace CLOVR
 {
@@ -90,25 +91,25 @@ namespace CLOVR
                 deviceIds[deviceType] = deviceId;
                 
                 // Set the device class property before publishing
-                VRInputEmulatorInterface.ETrackedDeviceClass deviceClass;
+                ETrackedDeviceClass deviceClass;
                 switch (deviceType)
                 {
                     case VRInputEmulatorInterface.VirtualDeviceType.HMD:
-                        deviceClass = VRInputEmulatorInterface.ETrackedDeviceClass.HMD;
+                        deviceClass = ETrackedDeviceClass.HMD;
                         break;
                     case VRInputEmulatorInterface.VirtualDeviceType.Controller:
-                        deviceClass = VRInputEmulatorInterface.ETrackedDeviceClass.Controller;
+                        deviceClass = ETrackedDeviceClass.Controller;
                         break;
                     case VRInputEmulatorInterface.VirtualDeviceType.Tracker:
-                        deviceClass = VRInputEmulatorInterface.ETrackedDeviceClass.GenericTracker;
+                        deviceClass = ETrackedDeviceClass.GenericTracker;
                         break;
                     default:
-                        deviceClass = VRInputEmulatorInterface.ETrackedDeviceClass.GenericTracker;
+                        deviceClass = ETrackedDeviceClass.GenericTracker;
                         break;
                 }
                 
                 // Set the device class property
-                if (!VRInputEmulatorInterface.SetDeviceProperty(deviceId, VRInputEmulatorInterface.EVRPropertyId.Prop_DeviceClass_Int32, (int)deviceClass))
+                if (!VRInputEmulatorInterface.SetDeviceProperty(deviceId, (int)ETrackedDeviceProperty.Prop_DeviceClass_Int32, (int)deviceClass))
                 {
                     Debug.LogError($"Failed to set device class property for {deviceType} device");
                     return uint.MaxValue;
@@ -116,14 +117,9 @@ namespace CLOVR
                 
                 Debug.Log($"Set device class property for {deviceType} device to {deviceClass}");
                 
-                // Publish the device to make it visible to SteamVR
-                if (!VRInputEmulatorInterface.PublishDevice(deviceId))
-                {
-                    Debug.LogError($"Failed to publish virtual {deviceType} device");
-                    return uint.MaxValue;
-                }
-                
-                Debug.Log($"Created and published virtual {deviceType} device with ID {deviceId}");
+                // We don't automatically publish the device anymore
+                // This allows setting additional properties before publishing
+                Debug.Log($"Created virtual {deviceType} device with ID {deviceId}");
             }
             
             return deviceId;
@@ -165,10 +161,10 @@ namespace CLOVR
                 angVelY = angularVelocity.y,
                 angVelZ = angularVelocity.z,
                 
-                // Tracking state
+                // Tracking state - Always set these to true to ensure OpenVR recognizes the device as connected
                 poseIsValid = true,
                 deviceIsConnected = true,
-                trackingResult = 1, // TrackingResult_Running_OK
+                trackingResult = 1, // TrackingResult_Running_OK = 1 (from openvr.h)
                 
                 // Time offset
                 poseTimeOffset = 0.0
@@ -178,6 +174,30 @@ namespace CLOVR
             return VRInputEmulatorInterface.UpdatePose(deviceId, ref pose);
         }
 
+        /// <summary>
+        /// Publish a virtual device to make it visible to OpenVR
+        /// </summary>
+        /// <param name="deviceId">The device ID to publish</param>
+        /// <returns>True if the device was published successfully</returns>
+        public bool PublishVirtualDevice(uint deviceId)
+        {
+            if (!IsConnectedToEmulator())
+            {
+                Debug.LogError("Not connected to VR Input Emulator");
+                return false;
+            }
+            
+            // Publish the device to make it visible to OpenVR
+            if (!VRInputEmulatorInterface.PublishDevice(deviceId))
+            {
+                Debug.LogError($"Failed to publish virtual device with ID {deviceId}");
+                return false;
+            }
+            
+            Debug.Log($"Published virtual device with ID {deviceId}");
+            return true;
+        }
+        
         /// <summary>
         /// Clean up all virtual devices
         /// </summary>

@@ -416,7 +416,183 @@ bool UpdateVirtualDevicePose(uint32_t deviceId, VirtualDevicePose* pose)
     }
 }
 
-bool SetVirtualDeviceProperty(uint32_t deviceId, int propertyId, int value)
+bool SetVirtualDeviceProperty(uint32_t deviceId, int propertyId, int32_t value)
+{
+    // Quick check without locking
+    if (g_emulator == nullptr)
+    {
+        SetLastError("Emulator not initialized");
+        return false;
+    }
+    
+    try
+    {
+        // Lock only for the actual operation
+        {
+            std::lock_guard<std::mutex> lock(g_emulatorMutex);
+            g_lastError.clear();
+            
+            if (!g_emulator->isConnected())
+            {
+                g_lastError = "Emulator not connected";
+                return false;
+            }
+            
+            // Set the device property
+            g_emulator->setVirtualDeviceProperty(deviceId, static_cast<vr::ETrackedDeviceProperty>(propertyId), value);
+        }
+        return true;
+    }
+    catch (const vrinputemulator::vrinputemulator_exception& e)
+    {
+        SetLastError(std::string("VRInputEmulator error: ") + e.what());
+        return false;
+    }
+    catch (const std::exception& e)
+    {
+        SetLastError(std::string("Failed to set virtual device property: ") + e.what());
+        return false;
+    }
+    catch (...)
+    {
+        SetLastError("Failed to set virtual device property: Unknown error");
+        return false;
+    }
+}
+
+bool SetVirtualDevicePropertyUint64(uint32_t deviceId, int propertyId, uint64_t value)
+{
+    // Quick check without locking
+    if (g_emulator == nullptr)
+    {
+        SetLastError("Emulator not initialized");
+        return false;
+    }
+    
+    try
+    {
+        // Lock only for the actual operation
+        {
+            std::lock_guard<std::mutex> lock(g_emulatorMutex);
+            g_lastError.clear();
+            
+            if (!g_emulator->isConnected())
+            {
+                g_lastError = "Emulator not connected";
+                return false;
+            }
+            
+            // Set the device property
+            g_emulator->setVirtualDeviceProperty(deviceId, static_cast<vr::ETrackedDeviceProperty>(propertyId), value);
+        }
+        return true;
+    }
+    catch (const vrinputemulator::vrinputemulator_exception& e)
+    {
+        SetLastError(std::string("VRInputEmulator error: ") + e.what());
+        return false;
+    }
+    catch (const std::exception& e)
+    {
+        SetLastError(std::string("Failed to set virtual device property: ") + e.what());
+        return false;
+    }
+    catch (...)
+    {
+        SetLastError("Failed to set virtual device property: Unknown error");
+        return false;
+    }
+}
+
+bool SetVirtualDevicePropertyFloat(uint32_t deviceId, int propertyId, float value)
+{
+    // Quick check without locking
+    if (g_emulator == nullptr)
+    {
+        SetLastError("Emulator not initialized");
+        return false;
+    }
+    
+    try
+    {
+        // Lock only for the actual operation
+        {
+            std::lock_guard<std::mutex> lock(g_emulatorMutex);
+            g_lastError.clear();
+            
+            if (!g_emulator->isConnected())
+            {
+                g_lastError = "Emulator not connected";
+                return false;
+            }
+            
+            // Set the device property
+            g_emulator->setVirtualDeviceProperty(deviceId, static_cast<vr::ETrackedDeviceProperty>(propertyId), value);
+        }
+        return true;
+    }
+    catch (const vrinputemulator::vrinputemulator_exception& e)
+    {
+        SetLastError(std::string("VRInputEmulator error: ") + e.what());
+        return false;
+    }
+    catch (const std::exception& e)
+    {
+        SetLastError(std::string("Failed to set virtual device property: ") + e.what());
+        return false;
+    }
+    catch (...)
+    {
+        SetLastError("Failed to set virtual device property: Unknown error");
+        return false;
+    }
+}
+
+bool SetVirtualDevicePropertyBool(uint32_t deviceId, int propertyId, bool value)
+{
+    // Quick check without locking
+    if (g_emulator == nullptr)
+    {
+        SetLastError("Emulator not initialized");
+        return false;
+    }
+    
+    try
+    {
+        // Lock only for the actual operation
+        {
+            std::lock_guard<std::mutex> lock(g_emulatorMutex);
+            g_lastError.clear();
+            
+            if (!g_emulator->isConnected())
+            {
+                g_lastError = "Emulator not connected";
+                return false;
+            }
+            
+            // Set the device property
+            g_emulator->setVirtualDeviceProperty(deviceId, static_cast<vr::ETrackedDeviceProperty>(propertyId), value);
+        }
+        return true;
+    }
+    catch (const vrinputemulator::vrinputemulator_exception& e)
+    {
+        SetLastError(std::string("VRInputEmulator error: ") + e.what());
+        return false;
+    }
+    catch (const std::exception& e)
+    {
+        SetLastError(std::string("Failed to set virtual device property: ") + e.what());
+        return false;
+    }
+    catch (...)
+    {
+        SetLastError("Failed to set virtual device property: Unknown error");
+        return false;
+    }
+}
+
+bool SetVirtualDevicePropertyString(uint32_t deviceId, int propertyId, const char* value)
 {
     // Quick check without locking
     if (g_emulator == nullptr)
@@ -470,6 +646,248 @@ void ClearLastError()
 {
     std::lock_guard<std::mutex> lock(g_emulatorMutex);
     g_lastError.clear();
+}
+
+uint32_t GetVirtualDeviceCount()
+{
+    // Quick check without locking
+    if (g_emulator == nullptr)
+    {
+        SetLastError("Emulator not initialized");
+        return 0;
+    }
+    
+    try
+    {
+        // Lock only for the actual operation
+        std::lock_guard<std::mutex> lock(g_emulatorMutex);
+        g_lastError.clear();
+        
+        if (!g_emulator->isConnected())
+        {
+            g_lastError = "Emulator not connected";
+            return 0;
+        }
+        
+        // Get the device count
+        return g_emulator->getVirtualDeviceCount();
+    }
+    catch (const vrinputemulator::vrinputemulator_exception& e)
+    {
+        SetLastError(std::string("VRInputEmulator error: ") + e.what());
+        return 0;
+    }
+    catch (const std::exception& e)
+    {
+        SetLastError(std::string("Failed to get virtual device count: ") + e.what());
+        return 0;
+    }
+    catch (...)
+    {
+        SetLastError("Failed to get virtual device count: Unknown error");
+        return 0;
+    }
+}
+
+bool GetVirtualDeviceInfo(uint32_t deviceId, VirtualDeviceInfo* info)
+{
+    // Check parameters without locking
+    if (info == nullptr)
+    {
+        SetLastError("Info pointer cannot be null");
+        return false;
+    }
+    
+    if (g_emulator == nullptr)
+    {
+        SetLastError("Emulator not initialized");
+        return false;
+    }
+    
+    try
+    {
+        // Lock only for the actual operation
+        std::lock_guard<std::mutex> lock(g_emulatorMutex);
+        g_lastError.clear();
+        
+        if (!g_emulator->isConnected())
+        {
+            g_lastError = "Emulator not connected";
+            return false;
+        }
+        
+        // Get the device info
+        vrinputemulator::VirtualDeviceInfo nativeInfo = g_emulator->getVirtualDeviceInfo(deviceId);
+        
+        // Copy the data to our struct
+        info->virtualDeviceId = nativeInfo.virtualDeviceId;
+        info->openvrDeviceId = nativeInfo.openvrDeviceId;
+        info->deviceType = static_cast<int>(nativeInfo.deviceType);
+        
+        // Copy the serial string safely
+        strncpy_s(info->deviceSerial, sizeof(info->deviceSerial), nativeInfo.deviceSerial.c_str(), _TRUNCATE);
+        
+        return true;
+    }
+    catch (const vrinputemulator::vrinputemulator_exception& e)
+    {
+        SetLastError(std::string("VRInputEmulator error: ") + e.what());
+        return false;
+    }
+    catch (const std::exception& e)
+    {
+        SetLastError(std::string("Failed to get virtual device info: ") + e.what());
+        return false;
+    }
+    catch (...)
+    {
+        SetLastError("Failed to get virtual device info: Unknown error");
+        return false;
+    }
+}
+
+bool GetVirtualDevicePose(uint32_t deviceId, VirtualDevicePose* pose)
+{
+    // Check parameters without locking
+    if (pose == nullptr)
+    {
+        SetLastError("Pose pointer cannot be null");
+        return false;
+    }
+    
+    if (g_emulator == nullptr)
+    {
+        SetLastError("Emulator not initialized");
+        return false;
+    }
+    
+    try
+    {
+        // Lock only for the actual operation
+        std::lock_guard<std::mutex> lock(g_emulatorMutex);
+        g_lastError.clear();
+        
+        if (!g_emulator->isConnected())
+        {
+            g_lastError = "Emulator not connected";
+            return false;
+        }
+        
+        // Get the device pose
+        vr::DriverPose_t driverPose = g_emulator->getVirtualDevicePose(deviceId);
+        
+        // Convert to our pose format
+        pose->poseTimeOffset = driverPose.poseTimeOffset;
+        
+        // Position
+        pose->posX = driverPose.vecPosition[0];
+        pose->posY = driverPose.vecPosition[1];
+        pose->posZ = driverPose.vecPosition[2];
+        
+        // Rotation quaternion
+        pose->rotX = driverPose.qRotation.x;
+        pose->rotY = driverPose.qRotation.y;
+        pose->rotZ = driverPose.qRotation.z;
+        pose->rotW = driverPose.qRotation.w;
+        
+        // Velocity
+        pose->velX = driverPose.vecVelocity[0];
+        pose->velY = driverPose.vecVelocity[1];
+        pose->velZ = driverPose.vecVelocity[2];
+        
+        // Angular velocity
+        pose->angVelX = driverPose.vecAngularVelocity[0];
+        pose->angVelY = driverPose.vecAngularVelocity[1];
+        pose->angVelZ = driverPose.vecAngularVelocity[2];
+        
+        // Tracking state
+        pose->poseIsValid = driverPose.poseIsValid;
+        pose->deviceIsConnected = driverPose.deviceIsConnected;
+        pose->trackingResult = driverPose.result;
+        
+        return true;
+    }
+    catch (const vrinputemulator::vrinputemulator_exception& e)
+    {
+        SetLastError(std::string("VRInputEmulator error: ") + e.what());
+        return false;
+    }
+    catch (const std::exception& e)
+    {
+        SetLastError(std::string("Failed to get virtual device pose: ") + e.what());
+        return false;
+    }
+    catch (...)
+    {
+        SetLastError("Failed to get virtual device pose: Unknown error");
+        return false;
+    }
+}
+
+bool GetVirtualControllerState(uint32_t deviceId, VirtualControllerState* state)
+{
+    // Check parameters without locking
+    if (state == nullptr)
+    {
+        SetLastError("State pointer cannot be null");
+        return false;
+    }
+    
+    if (g_emulator == nullptr)
+    {
+        SetLastError("Emulator not initialized");
+        return false;
+    }
+    
+    try
+    {
+        // Lock only for the actual operation
+        std::lock_guard<std::mutex> lock(g_emulatorMutex);
+        g_lastError.clear();
+        
+        if (!g_emulator->isConnected())
+        {
+            g_lastError = "Emulator not connected";
+            return false;
+        }
+        
+        // Get the controller state
+        vr::VRControllerState_t controllerState = g_emulator->getVirtualControllerState(deviceId);
+        
+        // Copy the data to our struct
+        state->unPacketNum = controllerState.unPacketNum;
+        state->ulButtonPressed = controllerState.ulButtonPressed;
+        state->ulButtonTouched = controllerState.ulButtonTouched;
+        
+        // Copy axis data - flatten the array to match the C# structure
+        state->rAxis[0] = controllerState.rAxis[0].x;
+        state->rAxis[1] = controllerState.rAxis[0].y;
+        state->rAxis[2] = controllerState.rAxis[1].x;
+        state->rAxis[3] = controllerState.rAxis[1].y;
+        state->rAxis[4] = controllerState.rAxis[2].x;
+        state->rAxis[5] = controllerState.rAxis[2].y;
+        state->rAxis[6] = controllerState.rAxis[3].x;
+        state->rAxis[7] = controllerState.rAxis[3].y;
+        state->rAxis[8] = controllerState.rAxis[4].x;
+        state->rAxis[9] = controllerState.rAxis[4].y;
+        
+        return true;
+    }
+    catch (const vrinputemulator::vrinputemulator_exception& e)
+    {
+        SetLastError(std::string("VRInputEmulator error: ") + e.what());
+        return false;
+    }
+    catch (const std::exception& e)
+    {
+        SetLastError(std::string("Failed to get virtual controller state: ") + e.what());
+        return false;
+    }
+    catch (...)
+    {
+        SetLastError("Failed to get virtual controller state: Unknown error");
+        return false;
+    }
 }
 
 } // extern "C"
