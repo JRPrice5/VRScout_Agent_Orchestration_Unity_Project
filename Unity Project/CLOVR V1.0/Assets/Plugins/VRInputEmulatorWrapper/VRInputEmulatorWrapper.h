@@ -7,6 +7,7 @@
 #endif
 
 #include <stdint.h>
+#include <stdbool.h>
 
 // Structure for pose data that matches Unity's expectations
 struct VirtualDevicePose
@@ -63,6 +64,12 @@ extern "C" {
     VRINPUTEMULATORWRAPPER_API bool InitializeEmulator();
     VRINPUTEMULATORWRAPPER_API void ShutdownEmulator();
     VRINPUTEMULATORWRAPPER_API bool IsConnected();
+    
+    // Compositor frame handling
+    VRINPUTEMULATORWRAPPER_API bool InitializeCompositorListener(uint32_t deviceId);
+    VRINPUTEMULATORWRAPPER_API bool ShutdownCompositorListener(uint32_t deviceId);
+    VRINPUTEMULATORWRAPPER_API bool IsCompositorListenerActive(uint32_t deviceId);
+    VRINPUTEMULATORWRAPPER_API uint32_t GetLastFrameCount(uint32_t deviceId);
 
     // Device management
     VRINPUTEMULATORWRAPPER_API uint32_t CreateVirtualDevice(int deviceType, const char* serial);

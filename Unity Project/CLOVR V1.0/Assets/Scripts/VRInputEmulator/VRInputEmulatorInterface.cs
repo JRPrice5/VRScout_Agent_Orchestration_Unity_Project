@@ -108,6 +108,19 @@ namespace CLOVR.VRInputEmulator
         [DllImport("VRInputEmulatorWrapper")]
         private static extern bool GetVirtualControllerState(uint deviceId, ref VRControllerState_t state);
         
+        // Compositor frame handling
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern bool InitializeCompositorListener(uint deviceId);
+        
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern bool ShutdownCompositorListener(uint deviceId);
+        
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern bool IsCompositorListenerActive(uint deviceId);
+        
+        [DllImport("VRInputEmulatorWrapper")]
+        private static extern uint GetLastFrameCount(uint deviceId);
+        
         [DllImport("VRInputEmulatorWrapper", EntryPoint = "GetEmulatorLastError")]
         private static extern IntPtr GetLastErrorInternal();
         
@@ -404,6 +417,79 @@ namespace CLOVR.VRInputEmulator
             {
                 Debug.LogError($"Error getting virtual controller state: {ex.Message}");
                 return false;
+            }
+        }
+        
+        // Compositor frame handling public methods
+        public static bool StartCompositorListener(uint deviceId)
+        {
+            try
+            {
+                bool success = InitializeCompositorListener(deviceId);
+                if (!success)
+                {
+                    string error = GetLastError();
+                    Debug.LogError($"Failed to start compositor listener: {error}");
+                }
+                else
+                {
+                    Debug.Log($"Started compositor listener for device {deviceId}");
+                }
+                return success;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error starting compositor listener: {ex.Message}");
+                return false;
+            }
+        }
+        
+        public static bool StopCompositorListener(uint deviceId)
+        {
+            try
+            {
+                bool success = ShutdownCompositorListener(deviceId);
+                if (!success)
+                {
+                    string error = GetLastError();
+                    Debug.LogError($"Failed to stop compositor listener: {error}");
+                }
+                else
+                {
+                    Debug.Log($"Stopped compositor listener for device {deviceId}");
+                }
+                return success;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error stopping compositor listener: {ex.Message}");
+                return false;
+            }
+        }
+        
+        public static bool IsCompositorListenerRunning(uint deviceId)
+        {
+            try
+            {
+                return IsCompositorListenerActive(deviceId);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error checking compositor listener status: {ex.Message}");
+                return false;
+            }
+        }
+        
+        public static uint GetCompositorFrameCount(uint deviceId)
+        {
+            try
+            {
+                return GetLastFrameCount(deviceId);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error getting compositor frame count: {ex.Message}");
+                return 0;
             }
         }
     }

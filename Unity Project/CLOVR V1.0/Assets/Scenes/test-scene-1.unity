@@ -545,7 +545,7 @@ MonoBehaviour:
   deviceTransform: {fileID: 164483984}
   deviceType: 1
   updateRate: 30
-  enableAdaptiveRateLimiting: 1
+  enableAdaptiveRateLimiting: 0
   minUpdateRate: 30
   limitFrameRate: 1
   targetFrameRate: 30

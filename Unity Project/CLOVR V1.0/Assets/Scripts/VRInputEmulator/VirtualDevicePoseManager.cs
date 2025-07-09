@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using CLOVR.VRInputEmulator;
 using Valve.VR;
@@ -15,6 +16,16 @@ namespace CLOVR
         
         // Flag to track connection status
         private bool isConnected = false;
+        
+        // Compositor frame handling
+        private Dictionary<uint, bool> compositorListeners = new Dictionary<uint, bool>();
+        
+        // Frame count monitoring
+        [SerializeField]
+        private bool monitorFrameCount = true;
+        private Dictionary<uint, uint> lastFrameCounts = new Dictionary<uint, uint>();
+        private float frameCheckInterval = 1.0f;
+        private float lastFrameCheckTime = 0f;
 
         // Serial number prefixes for different device types
         private const string HMD_SERIAL_PREFIX = "CLOVR_VIRTUAL_HMD_";
@@ -26,11 +37,57 @@ namespace CLOVR
             // Initialize connection on enable
             InitializeEmulatorConnection();
         }
+        
+        private void Update()
+        {
+            // Monitor frame counts if enabled
+            if (monitorFrameCount && Time.time - lastFrameCheckTime > frameCheckInterval)
+            {
+                lastFrameCheckTime = Time.time;
+                
+                // Check frame counts for all devices with active compositor listeners
+                foreach (var entry in compositorListeners)
+                {
+                    if (entry.Value) // If listener is active
+                    {
+                        uint deviceId = entry.Key;
+                        uint currentFrameCount = VRInputEmulatorInterface.GetCompositorFrameCount(deviceId);
+                        
+                        // If we have a previous frame count to compare
+                        if (lastFrameCounts.ContainsKey(deviceId))
+                        {
+                            uint previousFrameCount = lastFrameCounts[deviceId];
+                            
+                            if (currentFrameCount > previousFrameCount)
+                            {
+                                // Frames are being processed
+                                Debug.Log($"Device {deviceId} processed {currentFrameCount - previousFrameCount} frames");
+                            }
+                            else if (currentFrameCount == previousFrameCount)
+                            {
+                                // No new frames processed
+                                Debug.LogWarning($"Device {deviceId} has not processed any new frames");
+                            }
+                        }
+                        
+                        // Update the last frame count
+                        lastFrameCounts[deviceId] = currentFrameCount;
+                    }
+                }
+            }
+        }
 
         private void OnDisable()
         {
             // Clean up on disable
             CleanupVirtualDevices();
+            
+            // Stop all compositor listeners
+            foreach (var deviceId in compositorListeners.Keys.ToList())
+            {
+                StopCompositorListener(deviceId);
+            }
+            
             VRInputEmulatorInterface.Shutdown();
             isConnected = false;
         }
@@ -215,6 +272,58 @@ namespace CLOVR
             }
             
             deviceIds.Clear();
+        }
+
+        /// <summary>
+        /// Start a compositor listener for a device
+        /// </summary>
+        /// <param name="deviceId">The device ID to start the listener for</param>
+        /// <returns>True if the listener was started successfully</returns>
+        public bool StartCompositorListener(uint deviceId)
+        {
+            if (!IsConnectedToEmulator())
+            {
+                Debug.LogError("Not connected to VR Input Emulator");
+                return false;
+            }
+            
+            // Start the compositor listener
+            bool success = VRInputEmulatorInterface.StartCompositorListener(deviceId);
+            
+            if (success)
+            {
+                // Update our tracking
+                compositorListeners[deviceId] = true;
+                Debug.Log($"Started compositor listener for device {deviceId}");
+            }
+            
+            return success;
+        }
+        
+        /// <summary>
+        /// Stop a compositor listener for a device
+        /// </summary>
+        /// <param name="deviceId">The device ID to stop the listener for</param>
+        /// <returns>True if the listener was stopped successfully</returns>
+        public bool StopCompositorListener(uint deviceId)
+        {
+            if (!IsConnectedToEmulator())
+            {
+                Debug.LogError("Not connected to VR Input Emulator");
+                return false;
+            }
+            
+            // Stop the compositor listener
+            bool success = VRInputEmulatorInterface.StopCompositorListener(deviceId);
+            
+            if (success)
+            {
+                // Update our tracking
+                compositorListeners[deviceId] = false;
+                Debug.Log($"Stopped compositor listener for device {deviceId}");
+            }
+            
+            return success;
         }
 
         /// <summary>
