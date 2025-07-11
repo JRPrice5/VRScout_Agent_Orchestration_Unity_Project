@@ -170,6 +170,9 @@ namespace XRT_OVR_Grabber
         TMPro.TMP_InputField refreshRateHz;
 
         [SerializeField]
+        TMPro.TMP_InputField pictureRecordRateHz;
+
+        [SerializeField]
         Toggle toggleRefreshRate;
 
         [SerializeField]
@@ -576,6 +579,9 @@ namespace XRT_OVR_Grabber
             }
             //Use if enabled. 
             loggerManager.useDefaultSteamVRBindings = toggleUseDefaultSteamVRBindings.isOn;
+
+            // Set picture record rate. 
+            loggerManager.pictureRecordRate = float.Parse(pictureRecordRateHz.text);
 
 
             if(toggleRefreshRate.isOn)
