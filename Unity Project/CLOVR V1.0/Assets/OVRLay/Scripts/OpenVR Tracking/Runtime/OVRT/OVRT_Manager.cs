@@ -77,6 +77,16 @@ namespace OVRT
             OnPreCull
         }
 
+        public enum EyeRecordingMode
+        {
+            BothEyes,
+            LeftEyeOnly,
+            RightEyeOnly
+        }
+
+        [SerializeField, Tooltip("Select which eye(s) to record: both eyes, left eye only, or right eye only")]
+        public EyeRecordingMode eyeRecordingMode = EyeRecordingMode.BothEyes;
+
         public ETrackingUniverseOrigin trackingUniverse = ETrackingUniverseOrigin.TrackingUniverseStanding;
         public UpdateMode updateMode = UpdateMode.Update;
         public bool useSteamVrTrackerRoles = true;
@@ -292,8 +302,26 @@ namespace OVRT
 
             UpdateSteamVrTrackerBindings();
             loggingManager.InitLogger();
-            leftEyeTexture = CollectTextureFromEye(EVREye.Eye_Left);
-            rightEyeTexture = CollectTextureFromEye(EVREye.Eye_Right);
+            
+            // Collect eye textures based on the selected eye recording mode
+            switch (eyeRecordingMode)
+            {
+                case EyeRecordingMode.BothEyes:
+                    leftEyeTexture = CollectTextureFromEye(EVREye.Eye_Left);
+                    rightEyeTexture = CollectTextureFromEye(EVREye.Eye_Right);
+                    Debug.Log("[OVRT] Collecting textures from both eyes.");
+                    break;
+                case EyeRecordingMode.LeftEyeOnly:
+                    leftEyeTexture = CollectTextureFromEye(EVREye.Eye_Left);
+                    rightEyeTexture = null;
+                    Debug.Log("[OVRT] Collecting texture from left eye only.");
+                    break;
+                case EyeRecordingMode.RightEyeOnly:
+                    leftEyeTexture = null;
+                    rightEyeTexture = CollectTextureFromEye(EVREye.Eye_Right);
+                    Debug.Log("[OVRT] Collecting texture from right eye only.");
+                    break;
+            }
         }
         /// <summary>  <summary>
         private void OnDestroy()
@@ -390,8 +418,24 @@ namespace OVRT
                 {
                     if (pictureRecordTime > rateLimit)
                     {
-                        StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/"));
-                        StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/"));
+                        // Save textures based on the selected eye recording mode
+                        switch (eyeRecordingMode)
+                        {
+                            case EyeRecordingMode.BothEyes:
+                                if (leftEyeTexture != null)
+                                    StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/"));
+                                if (rightEyeTexture != null)
+                                    StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/"));
+                                break;
+                            case EyeRecordingMode.LeftEyeOnly:
+                                if (leftEyeTexture != null)
+                                    StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/"));
+                                break;
+                            case EyeRecordingMode.RightEyeOnly:
+                                if (rightEyeTexture != null)
+                                    StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/"));
+                                break;
+                        }
                         pictureRecordTime = 0.0f;
                     }
                     else
@@ -490,8 +534,26 @@ namespace OVRT
                 if (loggingManager.isRecording && !loggingManager.pauseRecording && loggingManager.enablePictureCapture)
                 {
                     Debug.Log("Picture before");
-                    StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/"));
-                    StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/"));
+                    
+                    // Save textures based on the selected eye recording mode
+                    switch (eyeRecordingMode)
+                    {
+                        case EyeRecordingMode.BothEyes:
+                            if (leftEyeTexture != null)
+                                StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/"));
+                            if (rightEyeTexture != null)
+                                StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/"));
+                            break;
+                        case EyeRecordingMode.LeftEyeOnly:
+                            if (leftEyeTexture != null)
+                                StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/"));
+                            break;
+                        case EyeRecordingMode.RightEyeOnly:
+                            if (rightEyeTexture != null)
+                                StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/"));
+                            break;
+                    }
+                    
                     Debug.Log("Picture after");
                 }
                 //UpdatePoses();
