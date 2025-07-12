@@ -581,7 +581,10 @@ namespace XRT_OVR_Grabber
             loggerManager.useDefaultSteamVRBindings = toggleUseDefaultSteamVRBindings.isOn;
 
             // Set picture record rate. 
-            loggerManager.pictureRecordRate = float.Parse(pictureRecordRateHz.text);
+            if (pictureRecordRateHz != null)
+            {
+                loggerManager.pictureRecordRate = float.Parse(pictureRecordRateHz.text);
+            }
 
 
             if(toggleRefreshRate.isOn)
