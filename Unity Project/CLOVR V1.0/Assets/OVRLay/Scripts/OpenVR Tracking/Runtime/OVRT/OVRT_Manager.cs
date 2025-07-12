@@ -356,18 +356,9 @@ namespace OVRT
         bool stopUpdateThread = false;
         IEnumerator UpdatePosesAndLog()
         {
-            float localDeltaTime = 0.0f;
-            localDeltaTime = Time.time;
-            while (true)
-            {
-                yield return new WaitForSecondsRealtime(localDeltaTime - Time.time);
-                UpdatePoses();
-                localDeltaTime += updateRate;
-
-                if (stopUpdateThread)
-                    break;
-            }
-            lockProcess = false; 
+            // This coroutine is no longer used - all functionality moved to CombinedUpdateThread
+            lockProcess = false;
+            yield break;
         }
 
         private void DebugCall()
@@ -388,8 +379,7 @@ namespace OVRT
 
         bool lockProcess = false;
         bool lockPictureProcess = false;
-        float updateRate = 1.0f; 
-        float pictureRecordTime = 0.0f;
+        float updateRate = 1.0f;
         /// <summary>  
         ///  Fixed update does not sample multiple times per second, it spams multiple requests per frame, but it becomes unsafe to sample multiple times per second. 
         /// 
@@ -425,32 +415,24 @@ namespace OVRT
 
                 if (loggingManager.isRecording && !loggingManager.pauseRecording)
                 {
-                    if (pictureRecordTime > rateLimit)
+                    string timeStamp = DateTime.UtcNow.ToString("yyyy-MM-dd-HH-mm-ss-fff");
+                    // Save textures based on the selected eye recording mode
+                    switch (eyeRecordingMode)
                     {
-                        // Save textures based on the selected eye recording mode
-                        switch (eyeRecordingMode)
-                        {
-                            case EyeRecordingMode.BothEyes:
-                                if (leftEyeTexture != null)
-                                    StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/"));
-                                if (rightEyeTexture != null)
-                                    StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/"));
-                                break;
-                            case EyeRecordingMode.LeftEyeOnly:
-                                if (leftEyeTexture != null)
-                                    StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/"));
-                                break;
-                            case EyeRecordingMode.RightEyeOnly:
-                                if (rightEyeTexture != null)
-                                    StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/"));
-                                break;
-                        }
-                        pictureRecordTime = 0.0f;
-                    }
-                    else
-                    {
-                        pictureRecordTime += Time.deltaTime;
-                        return;
+                        case EyeRecordingMode.BothEyes:
+                            if (leftEyeTexture != null)
+                                StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/", timeStamp));
+                            if (rightEyeTexture != null)
+                                StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/", timeStamp));
+                            break;
+                        case EyeRecordingMode.LeftEyeOnly:
+                            if (leftEyeTexture != null)
+                                StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/", timeStamp));
+                            break;
+                        case EyeRecordingMode.RightEyeOnly:
+                            if (rightEyeTexture != null)
+                                StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/", timeStamp));
+                            break;
                     }
                 }
             }
@@ -477,15 +459,15 @@ namespace OVRT
 
             //Update the refresh rate
             updateRate = 1.0f / rateHz;
-            pictureRecordTime = 1.0f / loggingManager.pictureRecordRate;
 
             if (updateMode == UpdateMode.Update)
             {
                 //Get the thread running once and stop any random restarts. 
-                if (!lockProcess)
+                if (!lockProcess && !lockPictureProcess)
                 {
-                    StartCoroutine(UpdatePosesAndLog());
+                    StartCoroutine(CombinedUpdateThread());
                     lockProcess = true;
+                    lockPictureProcess = true;
                 }
                 else
                 {
@@ -494,8 +476,8 @@ namespace OVRT
 
                 if (!lockPictureProcess)
                 {
-                    StartCoroutine(PictureThread());
-                    lockPictureProcess = true;
+                    //StartCoroutine(PictureThread());
+                    //lockPictureProcess = true;
                 }
 
                 //if (timePassed > 1.0f)
@@ -533,46 +515,75 @@ namespace OVRT
         }
 
         //Picture refresh thread. 
-        IEnumerator PictureThread()
-        {
-            float localDeltaTime = 0.0f;
-            localDeltaTime = Time.time;
-            while (true)
-            {
-                yield return new WaitForSecondsRealtime(localDeltaTime - Time.time);
-                if (loggingManager.isRecording && !loggingManager.pauseRecording && loggingManager.enablePictureCapture)
-                {
-                    Debug.Log("Picture before");
-                    
-                    // Save textures based on the selected eye recording mode
-                    switch (eyeRecordingMode)
-                    {
-                        case EyeRecordingMode.BothEyes:
-                            if (leftEyeTexture != null)
-                                StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/"));
-                            if (rightEyeTexture != null)
-                                StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/"));
-                            break;
-                        case EyeRecordingMode.LeftEyeOnly:
-                            if (leftEyeTexture != null)
-                                StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/"));
-                            break;
-                        case EyeRecordingMode.RightEyeOnly:
-                            if (rightEyeTexture != null)
-                                StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/"));
-                            break;
-                    }
-                    
-                    Debug.Log("Picture after");
-                }
-                //UpdatePoses();
-                localDeltaTime += pictureRecordTime;
+IEnumerator PictureThread()
+{
+    // This coroutine is no longer used - all functionality moved to CombinedUpdateThread
+    lockPictureProcess = false;
+    yield break;
+}
 
-                if (stopUpdateThread)
+// Combined thread for synchronized pose updates and picture capturing
+IEnumerator CombinedUpdateThread()
+{
+    float nextExecutionTime = Time.time;
+    
+    while (true)
+    {
+        // Calculate wait time until next execution
+        float waitTime = nextExecutionTime - Time.time;
+        
+        // Ensure we don't have negative wait times
+        if (waitTime > 0)
+        {
+            yield return new WaitForSecondsRealtime(waitTime);
+        }
+        else
+        {
+            // If we're behind schedule, don't wait
+            yield return null;
+        }
+        
+        // Generate a synchronized timestamp for both pose and picture
+        string timeStamp = DateTime.UtcNow.ToString("yyyy-MM-dd-HH-mm-ss-fff");
+        
+        // Always update poses
+        UpdatePoses();
+        
+        // Take picture with each pose update when recording is enabled
+        if (loggingManager.isRecording && !loggingManager.pauseRecording && loggingManager.enablePictureCapture)
+        {
+            Debug.Log("Taking synchronized picture with pose: " + timeStamp);
+            
+            // Save textures based on the selected eye recording mode
+            switch (eyeRecordingMode)
+            {
+                case EyeRecordingMode.BothEyes:
+                    if (leftEyeTexture != null)
+                        StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/", timeStamp));
+                    if (rightEyeTexture != null)
+                        StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/", timeStamp));
+                    break;
+                case EyeRecordingMode.LeftEyeOnly:
+                    if (leftEyeTexture != null)
+                        StartCoroutine(RealTimeSaveTexture2(leftEyeTexture, "leftEye/", timeStamp));
+                    break;
+                case EyeRecordingMode.RightEyeOnly:
+                    if (rightEyeTexture != null)
+                        StartCoroutine(RealTimeSaveTexture2(rightEyeTexture, "rightEye/", timeStamp));
                     break;
             }
-            lockPictureProcess = false;
         }
+        
+        // Schedule next execution based on the pose update rate
+        nextExecutionTime = Time.time + updateRate;
+        
+        if (stopUpdateThread)
+            break;
+    }
+    
+    lockProcess = false;
+    lockPictureProcess = false;
+}
 
 
 
@@ -945,7 +956,7 @@ namespace OVRT
         }
 
         /// <summary> Reads a texture from GPU memory, saves, it, and determines which eye's texture is being processed (left or right) <summary>
-        private void RealTimeSaveTexture3(Texture2D texIn, string eyeSide)
+        private void RealTimeSaveTexture3(Texture2D texIn, string eyeSide, string timeStamp)
         {
             var source = RenderTexture.GetTemporary(texIn.width, texIn.height, 0, RenderTextureFormat.Default, RenderTextureReadWrite.Linear);
             source.Create();
@@ -953,7 +964,8 @@ namespace OVRT
 
             if (eyeSide == "leftEye/")
             {
-                var req = AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, OnCompleteReadbackLeft);
+                var req = AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, 
+                    (AsyncGPUReadbackRequest request) => OnCompleteReadbackLeft(request, timeStamp));
                 while (!req.done)
                 {
                     //Spin.
@@ -961,7 +973,8 @@ namespace OVRT
             }
             else
             {
-                var req = AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, OnCompleteReadbackRight);
+                var req = AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, 
+                    (AsyncGPUReadbackRequest request) => OnCompleteReadbackRight(request, timeStamp));
                 while (!req.done)
                 {
                     //Spin.
@@ -971,7 +984,7 @@ namespace OVRT
         }
 
         /// <summary> Reads a texture from GPU memory, saves, it, and determines which eye's texture is being processed (left or right) <summary>
-        IEnumerator<WaitForEndOfFrame> RealTimeSaveTexture2(Texture2D texIn, string eyeSide)
+        IEnumerator<WaitForEndOfFrame> RealTimeSaveTexture2(Texture2D texIn, string eyeSide, string timeStamp)
         {
             var source = RenderTexture.GetTemporary(texIn.width, texIn.height, 0, RenderTextureFormat.Default, RenderTextureReadWrite.Linear);
             source.Create();
@@ -979,7 +992,8 @@ namespace OVRT
 
             if(eyeSide == "leftEye/")
             {
-                var req = AsyncGPUReadback.Request(source,0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, OnCompleteReadbackLeft);
+                var req = AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, 
+                    (AsyncGPUReadbackRequest request) => OnCompleteReadbackLeft(request, timeStamp));
                 while (!req.done)
                 {
                     yield return new WaitForEndOfFrame();
@@ -987,7 +1001,8 @@ namespace OVRT
             }
             else
             {
-                var req = AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, OnCompleteReadbackRight);
+                var req = AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, 
+                    (AsyncGPUReadbackRequest request) => OnCompleteReadbackRight(request, timeStamp));
                 while (!req.done)
                 {
                     yield return new WaitForEndOfFrame();
@@ -995,12 +1010,12 @@ namespace OVRT
             }
             source.Release();
         }
+
         /// <summary> Saves the texture to a location  <summary>
-        private void OnCompleteReadbackLeft(AsyncGPUReadbackRequest request)
+        private void OnCompleteReadbackLeft(AsyncGPUReadbackRequest request, string timeStamp)
         {
             if (!request.hasError)
             {
-                string timeStamp = DateTime.UtcNow.ToString("yyyy-MM-dd-HH-mm-ss-fff");
                 string outputLocation = loggingManager.GetPictureLocationStorage() + "leftEye/" + timeStamp + loggingManager.fileExtension;
                 
                 // Create initial texture from request data
@@ -1052,11 +1067,10 @@ namespace OVRT
         }
 
         /// <summary> Saves the texture to a location <summary>
-        private void OnCompleteReadbackRight(AsyncGPUReadbackRequest request)
+        private void OnCompleteReadbackRight(AsyncGPUReadbackRequest request, string timeStamp)
         {
             if (!request.hasError)
             {
-                string timeStamp = DateTime.UtcNow.ToString("yyyy-MM-dd-HH-mm-ss-fff");
                 string outputLocation = loggingManager.GetPictureLocationStorage() + "rightEye/" + timeStamp + loggingManager.fileExtension;
                 
                 // Create initial texture from request data
