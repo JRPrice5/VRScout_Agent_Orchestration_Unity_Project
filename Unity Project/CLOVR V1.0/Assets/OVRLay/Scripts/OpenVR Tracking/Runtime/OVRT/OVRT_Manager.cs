@@ -526,9 +526,24 @@ IEnumerator PictureThread()
 IEnumerator CombinedUpdateThread()
 {
     float nextExecutionTime = Time.time;
+    float actualUpdateRate = updateRate;
+    
+    // For rate consistency tracking
+    int frameCount = 0;
+    float startTrackingTime = Time.realtimeSinceStartup;
+    float lastReportTime = startTrackingTime;
+    float targetHz = 1.0f / updateRate;
+    
+    // For adaptive timing
+    Queue<float> processingTimes = new Queue<float>(30); // Store recent processing times
+    float avgProcessingTime = 0;
+    
+    Debug.Log($"Starting CombinedUpdateThread with target rate: {targetHz} Hz (interval: {updateRate} seconds)");
     
     while (true)
     {
+        float frameStartTime = Time.realtimeSinceStartup;
+        
         // Calculate wait time until next execution
         float waitTime = nextExecutionTime - Time.time;
         
@@ -539,7 +554,17 @@ IEnumerator CombinedUpdateThread()
         }
         else
         {
-            // If we're behind schedule, don't wait
+            // If we're behind schedule, calculate how many frames we need to skip
+            // to catch up with the desired update rate
+            float behind = Mathf.Abs(waitTime);
+            int framesToSkip = Mathf.FloorToInt(behind / updateRate);
+            
+            if (framesToSkip > 0)
+            {
+                Debug.LogWarning($"Performance warning: System is {behind:F3}s behind schedule, skipping {framesToSkip} frames to maintain rate");
+                nextExecutionTime += framesToSkip * updateRate;
+            }
+            
             yield return null;
         }
         
@@ -552,8 +577,6 @@ IEnumerator CombinedUpdateThread()
         // Take picture with each pose update when recording is enabled
         if (loggingManager.isRecording && !loggingManager.pauseRecording && loggingManager.enablePictureCapture)
         {
-            Debug.Log("Taking synchronized picture with pose: " + timeStamp);
-            
             // Save textures based on the selected eye recording mode
             switch (eyeRecordingMode)
             {
@@ -574,13 +597,56 @@ IEnumerator CombinedUpdateThread()
             }
         }
         
+        // Track processing time for this frame
+        float processingTime = Time.realtimeSinceStartup - frameStartTime;
+        
+        // Update our processing time history
+        if (processingTimes.Count >= 30)
+            processingTimes.Dequeue();
+        
+        processingTimes.Enqueue(processingTime);
+        
+        // Calculate average processing time
+        avgProcessingTime = 0;
+        foreach (float time in processingTimes)
+            avgProcessingTime += time;
+        
+        avgProcessingTime /= processingTimes.Count;
+        
+        // Adjust timing if our processing is consistently taking too long
+        if (avgProcessingTime > updateRate * 0.8f)
+        {
+            // We're using more than 80% of our update interval for processing
+            // This might lead to inconsistent timing
+            Debug.LogWarning($"Performance warning: Processing time ({avgProcessingTime:F3}s) is approaching update interval ({updateRate:F3}s)");
+        }
+        
         // Schedule next execution based on the pose update rate
-        nextExecutionTime = Time.time + updateRate;
+        nextExecutionTime += updateRate;
+        
+        // Count frames for rate calculation
+        frameCount++;
+        
+        // Every second, report the actual update rate
+        float currentTime = Time.realtimeSinceStartup;
+        if (currentTime - lastReportTime >= 5.0f) // Report every 5 seconds
+        {
+            float elapsedTime = currentTime - lastReportTime;
+            float actualHz = frameCount / elapsedTime;
+            float targetAccuracy = (actualHz / targetHz) * 100f;
+            
+            Debug.Log($"Update rate: {actualHz:F2} Hz (Target: {targetHz:F2} Hz, Accuracy: {targetAccuracy:F1}%, Avg processing time: {avgProcessingTime*1000:F1}ms)");
+            
+            // Reset counters
+            frameCount = 0;
+            lastReportTime = currentTime;
+        }
         
         if (stopUpdateThread)
             break;
     }
     
+    Debug.Log("CombinedUpdateThread stopped");
     lockProcess = false;
     lockPictureProcess = false;
 }
