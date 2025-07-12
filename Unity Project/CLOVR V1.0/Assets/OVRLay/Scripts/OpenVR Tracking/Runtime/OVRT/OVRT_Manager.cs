@@ -86,6 +86,15 @@ namespace OVRT
 
         [SerializeField, Tooltip("Select which eye(s) to record: both eyes, left eye only, or right eye only")]
         public EyeRecordingMode eyeRecordingMode = EyeRecordingMode.BothEyes;
+        
+        [SerializeField, Tooltip("Enable texture compression to reduce file size and improve performance")]
+        public bool enableTextureCompression = false;
+        
+        [SerializeField, Tooltip("Target width for compressed textures (only used if texture compression is enabled)")]
+        public int compressedTextureWidth = 512;
+        
+        [SerializeField, Tooltip("Target height for compressed textures (only used if texture compression is enabled)")]
+        public int compressedTextureHeight = 512;
 
         public ETrackingUniverseOrigin trackingUniverse = ETrackingUniverseOrigin.TrackingUniverseStanding;
         public UpdateMode updateMode = UpdateMode.Update;
@@ -993,23 +1002,51 @@ namespace OVRT
             {
                 string timeStamp = DateTime.UtcNow.ToString("yyyy-MM-dd-HH-mm-ss-fff");
                 string outputLocation = loggingManager.GetPictureLocationStorage() + "leftEye/" + timeStamp + loggingManager.fileExtension;
-                //string outputLocation = loggingManager.GetPictureLocationStorage() + "leftEye/" + timeStamp;
-                Texture2D Destination = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);  // Create CPU texture array
-
+                
+                // Create initial texture from request data
+                Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
+                
                 // Copy the data
                 for (var i = 0; i < request.layerCount; i++)
-                    Destination.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
-
+                    originalTexture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
+                
+                originalTexture.Apply();
+                
+                // Apply compression if enabled
+                Texture2D finalTexture = originalTexture;
+                if (enableTextureCompression && compressedTextureWidth > 0 && compressedTextureHeight > 0)
+                {
+                    // Create a new texture with the compressed dimensions
+                    Texture2D compressedTexture = new Texture2D(compressedTextureWidth, compressedTextureHeight, TextureFormat.RGBA32, false);
+                    
+                    // Create a temporary RenderTexture for resizing
+                    RenderTexture rt = RenderTexture.GetTemporary(compressedTextureWidth, compressedTextureHeight);
+                    RenderTexture.active = rt;
+                    
+                    // Copy and resize the original texture to the RenderTexture
+                    Graphics.Blit(originalTexture, rt);
+                    
+                    // Read the resized texture back
+                    compressedTexture.ReadPixels(new Rect(0, 0, compressedTextureWidth, compressedTextureHeight), 0, 0);
+                    compressedTexture.Apply();
+                    
+                    // Clean up
+                    RenderTexture.active = null;
+                    RenderTexture.ReleaseTemporary(rt);
+                    Destroy(originalTexture);
+                    
+                    finalTexture = compressedTexture;
+                    Debug.Log($"Left eye texture compressed from {request.width}x{request.height} to {compressedTextureWidth}x{compressedTextureHeight}");
+                }
+                
+                // Encode and save the texture
                 byte[] bytesOut;
-                Destination.Apply();
-                //Destination = InvertAndMirrorImage(Destination);
-                //bytesOut = Destination.GetRawTextureData();
                 if (loggingManager.fileExtension == ".png")
-                    bytesOut = Destination.EncodeToPNG();
+                    bytesOut = finalTexture.EncodeToPNG();
                 else
-                    bytesOut = Destination.EncodeToJPG(95);
-
-                Destroy(Destination);
+                    bytesOut = finalTexture.EncodeToJPG(95);
+                
+                Destroy(finalTexture);
                 System.IO.File.WriteAllBytes(outputLocation, bytesOut);
             }
         }
@@ -1021,24 +1058,51 @@ namespace OVRT
             {
                 string timeStamp = DateTime.UtcNow.ToString("yyyy-MM-dd-HH-mm-ss-fff");
                 string outputLocation = loggingManager.GetPictureLocationStorage() + "rightEye/" + timeStamp + loggingManager.fileExtension;
-                //string outputLocation = loggingManager.GetPictureLocationStorage() + "rightEye/" + timeStamp;
-                Texture2D Destination = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);  // Create CPU texture array
-
+                
+                // Create initial texture from request data
+                Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
+                
                 // Copy the data
                 for (var i = 0; i < request.layerCount; i++)
-                    Destination.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
-
+                    originalTexture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
+                
+                originalTexture.Apply();
+                
+                // Apply compression if enabled
+                Texture2D finalTexture = originalTexture;
+                if (enableTextureCompression && compressedTextureWidth > 0 && compressedTextureHeight > 0)
+                {
+                    // Create a new texture with the compressed dimensions
+                    Texture2D compressedTexture = new Texture2D(compressedTextureWidth, compressedTextureHeight, TextureFormat.RGBA32, false);
+                    
+                    // Create a temporary RenderTexture for resizing
+                    RenderTexture rt = RenderTexture.GetTemporary(compressedTextureWidth, compressedTextureHeight);
+                    RenderTexture.active = rt;
+                    
+                    // Copy and resize the original texture to the RenderTexture
+                    Graphics.Blit(originalTexture, rt);
+                    
+                    // Read the resized texture back
+                    compressedTexture.ReadPixels(new Rect(0, 0, compressedTextureWidth, compressedTextureHeight), 0, 0);
+                    compressedTexture.Apply();
+                    
+                    // Clean up
+                    RenderTexture.active = null;
+                    RenderTexture.ReleaseTemporary(rt);
+                    Destroy(originalTexture);
+                    
+                    finalTexture = compressedTexture;
+                    Debug.Log($"Right eye texture compressed from {request.width}x{request.height} to {compressedTextureWidth}x{compressedTextureHeight}");
+                }
+                
+                // Encode and save the texture
                 byte[] bytesOut;
-                Destination.Apply();
-
-                //Destination = InvertAndMirrorImage(Destination);
-                //bytesOut = Destination.GetRawTextureData();
                 if (loggingManager.fileExtension == ".png")
-                    bytesOut = Destination.EncodeToPNG();
+                    bytesOut = finalTexture.EncodeToPNG();
                 else
-                    bytesOut = Destination.EncodeToJPG(95);
-
-                Destroy(Destination);
+                    bytesOut = finalTexture.EncodeToJPG(95);
+                
+                Destroy(finalTexture);
                 System.IO.File.WriteAllBytes(outputLocation, bytesOut);
             }
         }
