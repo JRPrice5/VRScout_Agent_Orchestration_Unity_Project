@@ -44,6 +44,12 @@ public class OpenVRDeviceController : MonoBehaviour
     private bool shouldConnect = true;
     private float lastUpdateTime = 0f;
     
+    // Cached transforms for pose replay to avoid creating/destroying GameObjects
+    private Transform cachedHmdTransform;
+    private Transform cachedLeftControllerTransform;
+    private Transform cachedRightControllerTransform;
+    private GameObject cachedTransformsContainer;
+    
     // Variables to track current button states
     private bool leftTriggerClick = false;
     private bool leftATouch = false;
@@ -91,10 +97,35 @@ public class OpenVRDeviceController : MonoBehaviour
             LogDebug($"Frame rate limited to {maxFrameRate} FPS");
         }
         
+        // Create cached transforms for pose replay
+        InitializeCachedTransforms();
+        
         // Start connection thread
         connectionThread = new Thread(ConnectionThreadFunction);
         connectionThread.IsBackground = true;
         connectionThread.Start();
+    }
+    
+    // Initialize cached transforms for pose replay
+    private void InitializeCachedTransforms()
+    {
+        // Create a container GameObject that won't be destroyed during scene changes
+        cachedTransformsContainer = new GameObject("OpenVRDeviceControllerCache");
+        DontDestroyOnLoad(cachedTransformsContainer);
+        cachedTransformsContainer.hideFlags = HideFlags.HideInHierarchy; // Hide in hierarchy to avoid clutter
+        
+        // Create cached transforms
+        GameObject hmdObj = new GameObject("CachedHMD");
+        hmdObj.transform.parent = cachedTransformsContainer.transform;
+        cachedHmdTransform = hmdObj.transform;
+        
+        GameObject leftControllerObj = new GameObject("CachedLeftController");
+        leftControllerObj.transform.parent = cachedTransformsContainer.transform;
+        cachedLeftControllerTransform = leftControllerObj.transform;
+        
+        GameObject rightControllerObj = new GameObject("CachedRightController");
+        rightControllerObj.transform.parent = cachedTransformsContainer.transform;
+        cachedRightControllerTransform = rightControllerObj.transform;
     }
 
     // Update is called once per frame
@@ -134,12 +165,22 @@ public class OpenVRDeviceController : MonoBehaviour
     // Clean up when the script is destroyed
     void OnDestroy()
     {
+        // Signal the connection thread to stop
         shouldConnect = false;
+        
+        // Disconnect from the server
         DisconnectFromServer();
         
+        // Wait for the connection thread to finish
         if (connectionThread != null && connectionThread.IsAlive)
         {
-            connectionThread.Join(1000); // Wait up to 1 second for thread to finish
+            connectionThread.Join(1000); // Wait up to 1 second for the thread to finish
+        }
+        
+        // Clean up cached transforms
+        if (cachedTransformsContainer != null)
+        {
+            Destroy(cachedTransformsContainer);
         }
     }
 
@@ -550,38 +591,102 @@ public class OpenVRDeviceController : MonoBehaviour
     public void SetTriggerClick(bool isLeft, bool isPressed)
     {
         if (!isConnected) return;
-        SendControllerButtonState(isLeft, trigger_click: isPressed);
+        SendControllerButtonState(isLeft, 
+            trigger_click: isPressed);
+    }
+    
+    public void SetTriggerTouch(bool isLeft, bool isTouched)
+    {
+        if (!isConnected) return;
+        SendControllerButtonState(isLeft, 
+            trigger_touch: isTouched);
     }
     
     public void SetGripClick(bool isLeft, bool isPressed)
     {
         if (!isConnected) return;
-        SendControllerButtonState(isLeft, grip_click: isPressed);
+        SendControllerButtonState(isLeft, 
+            grip_click: isPressed);
+    }
+    
+    public void SetGripTouch(bool isLeft, bool isTouched)
+    {
+        if (!isConnected) return;
+        SendControllerButtonState(isLeft, 
+            grip_touch: isTouched);
     }
     
     public void SetMenuClick(bool isLeft, bool isPressed)
     {
         if (!isConnected) return;
-        // Menu click is not part of Oculus Touch, so we don't map it
-        // SendControllerButtonState(isLeft);
+        // Menu click maps to B button for right controller and A button for left controller in Oculus Touch
+        if (isLeft)
+            SendControllerButtonState(isLeft, a_click: isPressed);
+        else
+            SendControllerButtonState(isLeft, b_click: isPressed);
     }
     
     public void SetSystemClick(bool isLeft, bool isPressed)
     {
         if (!isConnected) return;
-        SendControllerButtonState(isLeft, system_click: isPressed);
+        SendControllerButtonState(isLeft, 
+            system_click: isPressed);
     }
     
-    public void SetTrackpadTouch(bool isLeft, bool isTouched)
+    public void SetSystemTouch(bool isLeft, bool isTouched)
     {
         if (!isConnected) return;
-        SendControllerButtonState(isLeft, false, isTouched, false, false, false, false);
+        SendControllerButtonState(isLeft, 
+            system_touch: isTouched);
     }
     
-    public void SetTrackpadClick(bool isLeft, bool isPressed)
+    public void SetJoystickTouch(bool isLeft, bool isTouched)
     {
         if (!isConnected) return;
-        SendControllerButtonState(isLeft, false, false, isPressed, false, false, false);
+        SendControllerButtonState(isLeft, 
+            joystick_touch: isTouched);
+    }
+    
+    public void SetJoystickClick(bool isLeft, bool isPressed)
+    {
+        if (!isConnected) return;
+        SendControllerButtonState(isLeft, 
+            joystick_click: isPressed);
+    }
+    
+    public void SetAButtonTouch(bool isLeft, bool isTouched)
+    {
+        if (!isConnected) return;
+        SendControllerButtonState(isLeft, 
+            a_touch: isTouched);
+    }
+    
+    public void SetAButtonClick(bool isLeft, bool isPressed)
+    {
+        if (!isConnected) return;
+        SendControllerButtonState(isLeft, 
+            a_click: isPressed);
+    }
+    
+    public void SetBButtonTouch(bool isLeft, bool isTouched)
+    {
+        if (!isConnected) return;
+        SendControllerButtonState(isLeft, 
+            b_touch: isTouched);
+    }
+    
+    public void SetBButtonClick(bool isLeft, bool isPressed)
+    {
+        if (!isConnected) return;
+        SendControllerButtonState(isLeft, 
+            b_click: isPressed);
+    }
+    
+    public void SetThumbrestTouch(bool isLeft, bool isTouched)
+    {
+        if (!isConnected) return;
+        SendControllerButtonState(isLeft, 
+            thumbrest_touch: isTouched);
     }
     
     public void SetTriggerValue(bool isLeft, float value)
@@ -590,9 +695,81 @@ public class OpenVRDeviceController : MonoBehaviour
         SendControllerAnalogValues(isLeft, value, 0, 0);
     }
     
-    public void SetTrackpadPosition(bool isLeft, float x, float y)
+    public void SetJoystickPosition(bool isLeft, float x, float y)
     {
         if (!isConnected) return;
+        // Note: The IPC server currently only processes trigger_value
+        // This method is kept for future compatibility if joystick values are supported
         SendControllerAnalogValues(isLeft, 0, x, y);
+    }
+    
+    /// <summary>
+    /// Check if connected to the OpenVR driver
+    /// </summary>
+    /// <returns>True if connected to the driver</returns>
+    public bool IsConnectedToDriver()
+    {
+        return isConnected;
+    }
+    
+    /// <summary>
+    /// Apply pose data from PoseReplayFrame to OpenVR devices
+    /// </summary>
+    /// <param name="frame">The pose frame containing position, rotation, and button states</param>
+    public void ApplyPoseToOpenVR(XRT_OVR_Grabber.PoseReplayFrame frame)
+    {
+        if (!isConnected || frame == null)
+        {
+            return;
+        }
+        
+        try
+        {
+            // Apply HMD pose using cached transform
+            cachedHmdTransform.position = frame.hmdPosition;
+            cachedHmdTransform.rotation = frame.hmdRotation;
+            SendHMDPose(cachedHmdTransform);
+            
+            // Apply left controller pose using cached transform
+            cachedLeftControllerTransform.position = frame.leftControllerPosition;
+            cachedLeftControllerTransform.rotation = frame.leftControllerRotation;
+            SendControllerPose(cachedLeftControllerTransform, true);
+            
+            // Apply left controller button states
+            // Only send button state if it's different from the current state to avoid flooding the pipe
+            if (leftTriggerClick != frame.leftTriggerState)
+            {
+                SetTriggerClick(true, frame.leftTriggerState);
+                leftTriggerClick = frame.leftTriggerState;
+            }
+            
+            if (leftGripClick != frame.leftGripState)
+            {
+                SetGripClick(true, frame.leftGripState);
+                leftGripClick = frame.leftGripState;
+            }
+            
+            // Apply right controller pose using cached transform
+            cachedRightControllerTransform.position = frame.rightControllerPosition;
+            cachedRightControllerTransform.rotation = frame.rightControllerRotation;
+            SendControllerPose(cachedRightControllerTransform, false);
+            
+            // Apply right controller button states
+            if (rightTriggerClick != frame.rightTriggerState)
+            {
+                SetTriggerClick(false, frame.rightTriggerState);
+                rightTriggerClick = frame.rightTriggerState;
+            }
+            
+            if (rightGripClick != frame.rightGripState)
+            {
+                SetGripClick(false, frame.rightGripState);
+                rightGripClick = frame.rightGripState;
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[OpenVRDeviceController] Error applying pose to OpenVR: {e.Message}");
+        }
     }
 }

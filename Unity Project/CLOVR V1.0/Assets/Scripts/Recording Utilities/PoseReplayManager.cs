@@ -47,13 +47,25 @@ namespace XRT_OVR_Grabber
         [SerializeField]
         private GameObject rightControllerObject;
 
-        // Reference to VirtualDevicePoseManager for OpenVR-InputEmulator integration
+        // Reference to OpenVRDeviceController for OpenVR-InputEmulator integration
         [SerializeField]
-        private VirtualDevicePoseManager virtualDevicePoseManager;
+        private OpenVRDeviceController openVRDeviceController;
 
         // Events
         public UnityEngine.Events.UnityEvent OnReplayComplete;
         public UnityEngine.Events.UnityEvent<PoseReplayFrame> OnPoseFrameApplied;
+        
+        // Events for controller button state changes
+        public UnityEngine.Events.UnityEvent<bool> OnLeftTriggerStateChanged;
+        public UnityEngine.Events.UnityEvent<bool> OnLeftGripStateChanged;
+        public UnityEngine.Events.UnityEvent<bool> OnRightTriggerStateChanged;
+        public UnityEngine.Events.UnityEvent<bool> OnRightGripStateChanged;
+        
+        // Current button states
+        private bool currentLeftTriggerState = false;
+        private bool currentLeftGripState = false;
+        private bool currentRightTriggerState = false;
+        private bool currentRightGripState = false;
 
         // Start is called before the first frame update
         void Start()
@@ -167,6 +179,7 @@ namespace XRT_OVR_Grabber
         /// </summary>
         /// <remarks>
         /// Expected headers include: frame, time, hmd_pos_x, hmd_pos_y, hmd_pos_z, etc.
+        /// Also supports: righthand_trigger_state_changed, righthand_grip_state_changed, lefthand_trigger_state_changed, lefthand_grip_state_changed
         /// </remarks>
         private Dictionary<string, int> ParseHeaderIndices(string[] headers)
         {
@@ -226,6 +239,15 @@ namespace XRT_OVR_Grabber
                     indices["right_rot_z"] = i;
                 else if (header.Contains("right") && header.Contains("rotation_w"))
                     indices["right_rot_w"] = i;
+                // Controller button state columns
+                else if (header.Contains("righthand_trigger_state_changed"))
+                    indices["right_trigger_state"] = i;
+                else if (header.Contains("righthand_grip_state_changed"))
+                    indices["right_grip_state"] = i;
+                else if (header.Contains("lefthand_trigger_state_changed"))
+                    indices["left_trigger_state"] = i;
+                else if (header.Contains("lefthand_grip_state_changed"))
+                    indices["left_grip_state"] = i;
             }
             
             return indices;
@@ -340,6 +362,51 @@ namespace XRT_OVR_Grabber
                 frame.rightControllerRotation = new Quaternion(x, y, z, w);
             }
             
+            // Parse controller button states
+            // For trigger and grip states, we look for TRUE/FALSE values that indicate state changes
+            
+            // Left controller button states
+            if (columnIndices.ContainsKey("left_trigger_state") && 
+                values[columnIndices["left_trigger_state"]].Trim() != "")
+            {
+                string stateValue = values[columnIndices["left_trigger_state"]].Trim().ToUpper();
+                if (stateValue == "TRUE")
+                    frame.leftTriggerState = true;
+                else if (stateValue == "FALSE")
+                    frame.leftTriggerState = false;
+            }
+            
+            if (columnIndices.ContainsKey("left_grip_state") && 
+                values[columnIndices["left_grip_state"]].Trim() != "")
+            {
+                string stateValue = values[columnIndices["left_grip_state"]].Trim().ToUpper();
+                if (stateValue == "TRUE")
+                    frame.leftGripState = true;
+                else if (stateValue == "FALSE")
+                    frame.leftGripState = false;
+            }
+            
+            // Right controller button states
+            if (columnIndices.ContainsKey("right_trigger_state") && 
+                values[columnIndices["right_trigger_state"]].Trim() != "")
+            {
+                string stateValue = values[columnIndices["right_trigger_state"]].Trim().ToUpper();
+                if (stateValue == "TRUE")
+                    frame.rightTriggerState = true;
+                else if (stateValue == "FALSE")
+                    frame.rightTriggerState = false;
+            }
+            
+            if (columnIndices.ContainsKey("right_grip_state") && 
+                values[columnIndices["right_grip_state"]].Trim() != "")
+            {
+                string stateValue = values[columnIndices["right_grip_state"]].Trim().ToUpper();
+                if (stateValue == "TRUE")
+                    frame.rightGripState = true;
+                else if (stateValue == "FALSE")
+                    frame.rightGripState = false;
+            }
+            
             return frame;
         }
 
@@ -350,27 +417,23 @@ namespace XRT_OVR_Grabber
         {
             if (poseFrames.Count == 0)
             {
-                Debug.LogError("No pose data loaded. Cannot start replay.");
+                Debug.LogWarning("No pose data loaded. Cannot start replay.");
                 return;
             }
-
-            isReplaying = true;
+            
+            // Create visualizers if needed
+            CreateVisualizersIfNeeded();
+            
+            // Initialize replay state
             currentFrameIndex = 0;
             replayStartTime = Time.time;
             currentReplayTime = 0f;
+            isReplaying = true;
             
-            // Initialize virtual device pose manager if available
-            if (virtualDevicePoseManager == null)
-            {
-                virtualDevicePoseManager = FindObjectOfType<VirtualDevicePoseManager>();
-            }
+            // Reset button states
+            ResetButtonStates();
             
-            if (virtualDevicePoseManager != null && !virtualDevicePoseManager.IsConnectedToEmulator())
-            {
-                virtualDevicePoseManager.InitializeEmulatorConnection();
-            }
-            
-            Debug.Log($"Started pose replay with {poseFrames.Count} frames");
+            Debug.Log("Starting pose replay");
         }
 
         /// <summary>
@@ -378,13 +441,15 @@ namespace XRT_OVR_Grabber
         /// </summary>
         public void StopReplay()
         {
+            if (!isReplaying)
+                return;
+            
             isReplaying = false;
-            currentFrameIndex = 0;
             
-            // Optionally disconnect from virtual device manager
-            // (keeping connection alive for potential future replays)
+            // Reset button states
+            ResetButtonStates();
             
-            Debug.Log("Pose replay stopped");
+            Debug.Log("Stopped pose replay");
         }
 
         /// <summary>
@@ -499,10 +564,41 @@ namespace XRT_OVR_Grabber
                 rightControllerObject.transform.rotation = frame.rightControllerRotation;
             }
             
-            // Send pose data to virtual device manager for OpenVR-InputEmulator
-            if (virtualDevicePoseManager != null && virtualDevicePoseManager.IsConnectedToEmulator())
+            // Apply controller button states and trigger events if they've changed
+            // Left controller buttons
+            if (currentLeftTriggerState != frame.leftTriggerState)
             {
-                virtualDevicePoseManager.ApplyPoseToVirtualDevices(frame);
+                currentLeftTriggerState = frame.leftTriggerState;
+                OnLeftTriggerStateChanged?.Invoke(currentLeftTriggerState);
+                Debug.Log($"Left Trigger State Changed: {currentLeftTriggerState}");
+            }
+            
+            if (currentLeftGripState != frame.leftGripState)
+            {
+                currentLeftGripState = frame.leftGripState;
+                OnLeftGripStateChanged?.Invoke(currentLeftGripState);
+                Debug.Log($"Left Grip State Changed: {currentLeftGripState}");
+            }
+            
+            // Right controller buttons
+            if (currentRightTriggerState != frame.rightTriggerState)
+            {
+                currentRightTriggerState = frame.rightTriggerState;
+                OnRightTriggerStateChanged?.Invoke(currentRightTriggerState);
+                Debug.Log($"Right Trigger State Changed: {currentRightTriggerState}");
+            }
+            
+            if (currentRightGripState != frame.rightGripState)
+            {
+                currentRightGripState = frame.rightGripState;
+                OnRightGripStateChanged?.Invoke(currentRightGripState);
+                Debug.Log($"Right Grip State Changed: {currentRightGripState}");
+            }
+            
+            // Send pose data to virtual device manager for OpenVR-InputEmulator
+            if (openVRDeviceController != null && openVRDeviceController.IsConnectedToDriver())
+            {
+                openVRDeviceController.ApplyPoseToOpenVR(frame);
             }
             
             // Notify listeners that a pose frame was applied
@@ -529,6 +625,26 @@ namespace XRT_OVR_Grabber
                 rightControllerObject = CreateReplayVisualizer("RightController_Replay", Color.red);
             }
         }
+        
+        /// <summary>
+        /// Resets all controller button states to their default values
+        /// </summary>
+        private void ResetButtonStates()
+        {
+            // Reset current states
+            currentLeftTriggerState = false;
+            currentLeftGripState = false;
+            currentRightTriggerState = false;
+            currentRightGripState = false;
+            
+            // Trigger events to notify listeners of reset
+            OnLeftTriggerStateChanged?.Invoke(false);
+            OnLeftGripStateChanged?.Invoke(false);
+            OnRightTriggerStateChanged?.Invoke(false);
+            OnRightGripStateChanged?.Invoke(false);
+            
+            Debug.Log("Reset all controller button states");
+        }
     }
 
     /// <summary>
@@ -547,9 +663,13 @@ namespace XRT_OVR_Grabber
         // Left controller data
         public Vector3 leftControllerPosition;
         public Quaternion leftControllerRotation;
+        public bool leftTriggerState = false;
+        public bool leftGripState = false;
         
         // Right controller data
         public Vector3 rightControllerPosition;
         public Quaternion rightControllerRotation;
+        public bool rightTriggerState = false;
+        public bool rightGripState = false;
     }
 }
