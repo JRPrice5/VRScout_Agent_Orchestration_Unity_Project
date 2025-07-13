@@ -751,6 +751,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1859578385}
   - component: {fileID: 1859578386}
+  - component: {fileID: 1859578387}
   m_Layer: 0
   m_Name: VDeviceTest
   m_TagString: Untagged
@@ -780,7 +781,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1859578383}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7b3114e7161abc0469462c31015b9c5b, type: 3}
   m_Name: 
@@ -795,3 +796,30 @@ MonoBehaviour:
   sendTestButtonPresses: 1
   triggerClickKey: 32
   switchControllerKey: 9
+--- !u!114 &1859578387
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859578383}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8bb48292e662add4498617fc55ba193b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  csvFilePath: D:/CLOVR_Output/Data/BS___1/Poses/Poses_and_Interactions_2025-07-06-02-30-23-790.csv
+  isReplaying: 0
+  replaySpeed: 1
+  loopReplay: 0
+  maxFrameRate: 60
+  hmdObject: {fileID: 164483980}
+  leftControllerObject: {fileID: 1295650893}
+  rightControllerObject: {fileID: 811000105}
+  virtualDevicePoseManager: {fileID: 0}
+  OnReplayComplete:
+    m_PersistentCalls:
+      m_Calls: []
+  OnPoseFrameApplied:
+    m_PersistentCalls:
+      m_Calls: []

@@ -24,6 +24,9 @@ namespace XRT_OVR_Grabber
         [SerializeField]
         public bool loopReplay = false;
 
+        [SerializeField]
+        public int maxFrameRate = 60;
+
         // List to store all pose data from the CSV
         private List<PoseReplayFrame> poseFrames = new List<PoseReplayFrame>();
         
@@ -51,6 +54,19 @@ namespace XRT_OVR_Grabber
         // Events
         public UnityEngine.Events.UnityEvent OnReplayComplete;
         public UnityEngine.Events.UnityEvent<PoseReplayFrame> OnPoseFrameApplied;
+
+        // Start is called before the first frame update
+        void Start()
+        {
+            // Apply frame rate limit if specified
+            if (maxFrameRate > 0)
+            {
+                Application.targetFrameRate = maxFrameRate;
+                Debug.Log($"Frame rate limited to {maxFrameRate} FPS");
+            }
+            // load pose data from csv file
+            LoadPoseData(csvFilePath);
+        }
 
         /// <summary>
         /// Loads pose data from a CSV file
@@ -97,6 +113,44 @@ namespace XRT_OVR_Grabber
                         }
                     }
                 }
+                
+                // Debug the first few timestamps before normalization
+                if (poseFrames.Count > 0)
+                {   
+                    // Check if all timestamps are the same
+                    bool allSame = true;
+                    float firstTime = poseFrames[0].timeStamp;
+                    for (int i = 1; i < poseFrames.Count; i++)
+                    {
+                        if (Math.Abs(poseFrames[i].timeStamp - firstTime) > 0.0001f)
+                        {
+                            allSame = false;
+                            break;
+                        }
+                    }
+                    
+                    if (allSame)
+                    {
+                        Debug.LogWarning("All timestamps appear to be identical! Generating artificial timestamps.");
+                        // Create artificial timestamps (30 fps)
+                        float frameTime = 1.0f / 30.0f;
+                        for (int i = 0; i < poseFrames.Count; i++)
+                        {
+                            poseFrames[i].timeStamp = i * frameTime;
+                        }
+                    }
+                    else
+                    {
+                        // Normalize timestamps to start from 0
+                        float firstTimestamp = poseFrames[0].timeStamp;
+                        for (int i = 0; i < poseFrames.Count; i++)
+                        {
+                            poseFrames[i].timeStamp -= firstTimestamp;
+                        }
+                    }
+                    
+                    Debug.Log($"Normalized timestamps. First: {poseFrames[0].timeStamp}, Last: {poseFrames[poseFrames.Count-1].timeStamp}");
+                }
 
                 Debug.Log($"Successfully loaded {poseFrames.Count} pose frames from {filePath}");
                 return poseFrames.Count > 0;
@@ -111,6 +165,9 @@ namespace XRT_OVR_Grabber
         /// <summary>
         /// Parses the header row to find column indices for different data points
         /// </summary>
+        /// <remarks>
+        /// Expected headers include: frame, time, hmd_pos_x, hmd_pos_y, hmd_pos_z, etc.
+        /// </remarks>
         private Dictionary<string, int> ParseHeaderIndices(string[] headers)
         {
             Dictionary<string, int> indices = new Dictionary<string, int>();
@@ -122,8 +179,11 @@ namespace XRT_OVR_Grabber
                 // Store the index for each relevant column
                 if (header.Contains("frame"))
                     indices["frame"] = i;
-                else if (header.Contains("time collected"))
+                else if (header.Contains("time"))
+                {
                     indices["time"] = i;
+                    Debug.Log($"Found timestamp column at index {i} with header '{header}'");
+                }
                 else if (header.Contains("hmd") && header.Contains("position_x"))
                     indices["hmd_pos_x"] = i;
                 else if (header.Contains("hmd") && header.Contains("position_y"))
@@ -189,7 +249,21 @@ namespace XRT_OVR_Grabber
                 int.TryParse(values[columnIndices["frame"]], out frame.frameNumber);
             
             if (columnIndices.ContainsKey("time"))
-                float.TryParse(values[columnIndices["time"]], out frame.timeStamp);
+            {
+                string timeValue = values[columnIndices["time"]];
+                bool success = float.TryParse(timeValue, out frame.timeStamp);
+                if (!success)
+                {
+                    Debug.LogWarning($"Failed to parse timestamp: '{timeValue}'");
+                    // Try with invariant culture
+                    success = float.TryParse(timeValue, System.Globalization.NumberStyles.Float, 
+                        System.Globalization.CultureInfo.InvariantCulture, out frame.timeStamp);
+                    if (!success)
+                    {
+                        Debug.LogError($"Failed to parse timestamp even with invariant culture: '{timeValue}'");
+                    }
+                }
+            }
             
             // Parse HMD data
             if (columnIndices.ContainsKey("hmd_pos_x") && 
