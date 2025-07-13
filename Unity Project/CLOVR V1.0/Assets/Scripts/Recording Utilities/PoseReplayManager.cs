@@ -35,7 +35,11 @@ namespace XRT_OVR_Grabber
         
         // Time tracking for replay
         private float replayStartTime = 0f;
-        private float currentReplayTime = 0f;
+        
+        [SerializeField]
+        [Tooltip("Current replay time in seconds. Can be adjusted to seek to specific points in the replay.")]
+        [Range(0f, 3600f)] // Assuming max 1 hour of replay
+        public float currentReplayTime = 0f;
         
         // Reference to SteamVR objects that will be controlled during replay
         [SerializeField]
@@ -164,6 +168,23 @@ namespace XRT_OVR_Grabber
                     Debug.Log($"Normalized timestamps. First: {poseFrames[0].timeStamp}, Last: {poseFrames[poseFrames.Count-1].timeStamp}");
                 }
 
+                // Update the Range attribute for currentReplayTime based on the actual duration
+                if (poseFrames.Count > 0)
+                {
+                    float maxDuration = poseFrames[poseFrames.Count - 1].timeStamp;
+                    // Use reflection to update the Range attribute at runtime
+                    var field = this.GetType().GetField("currentReplayTime", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                    var rangeAttribute = field.GetCustomAttributes(typeof(RangeAttribute), true)[0] as RangeAttribute;
+                    
+                    // Create a new RangeAttribute with the updated max value
+                    System.Reflection.FieldInfo minMaxField = typeof(RangeAttribute).GetField("max", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    if (minMaxField != null)
+                    {
+                        minMaxField.SetValue(rangeAttribute, maxDuration);
+                        Debug.Log($"Updated replay time slider range to [0, {maxDuration:F2}] seconds");
+                    }
+                }
+                
                 Debug.Log($"Successfully loaded {poseFrames.Count} pose frames from {filePath}");
                 return poseFrames.Count > 0;
             }
@@ -266,25 +287,59 @@ namespace XRT_OVR_Grabber
 
             PoseReplayFrame frame = new PoseReplayFrame();
             
-            // Parse frame number and time
-            if (columnIndices.ContainsKey("frame"))
-                int.TryParse(values[columnIndices["frame"]], out frame.frameNumber);
-            
-            if (columnIndices.ContainsKey("time"))
+            try
             {
-                string timeValue = values[columnIndices["time"]];
-                bool success = float.TryParse(timeValue, out frame.timeStamp);
-                if (!success)
+                // Parse frame number and time
+                if (columnIndices.ContainsKey("frame"))
                 {
-                    Debug.LogWarning($"Failed to parse timestamp: '{timeValue}'");
-                    // Try with invariant culture
-                    success = float.TryParse(timeValue, System.Globalization.NumberStyles.Float, 
-                        System.Globalization.CultureInfo.InvariantCulture, out frame.timeStamp);
-                    if (!success)
+                    int frameIndex = columnIndices["frame"];
+                    if (frameIndex < values.Length)
                     {
-                        Debug.LogError($"Failed to parse timestamp even with invariant culture: '{timeValue}'");
+                        int.TryParse(values[frameIndex], out frame.frameNumber);
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"Frame index {frameIndex} is out of bounds for values array with length {values.Length}");
                     }
                 }
+                
+                // Handle both "time" and "timestamp" column names
+                string timeKey = columnIndices.ContainsKey("time") ? "time" : 
+                               (columnIndices.ContainsKey("timestamp") ? "timestamp" : null);
+                
+                if (timeKey != null)
+                {
+                    int timeIndex = columnIndices[timeKey];
+                    if (timeIndex < values.Length)
+                    {
+                        string timeValue = values[timeIndex];
+                        
+                        bool success = float.TryParse(timeValue, out frame.timeStamp);
+                        if (!success)
+                        {
+                            Debug.LogWarning($"Failed to parse timestamp: '{timeValue}'");
+                            // Try with invariant culture
+                            success = float.TryParse(timeValue, System.Globalization.NumberStyles.Float, 
+                                System.Globalization.CultureInfo.InvariantCulture, out frame.timeStamp);
+                            if (!success)
+                            {
+                                Debug.LogError($"Failed to parse timestamp even with invariant culture: '{timeValue}'");
+                            }
+                        }
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"Time index {timeIndex} is out of bounds for values array with length {values.Length}");
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning("No time or timestamp column found in CSV");
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Error parsing frame number or timestamp: {e.Message}");
             }
             
             // Parse HMD data
@@ -364,47 +419,66 @@ namespace XRT_OVR_Grabber
             
             // Parse controller button states
             // For trigger and grip states, we look for TRUE/FALSE values that indicate state changes
-            
-            // Left controller button states
-            if (columnIndices.ContainsKey("left_trigger_state") && 
-                values[columnIndices["left_trigger_state"]].Trim() != "")
+            try
             {
-                string stateValue = values[columnIndices["left_trigger_state"]].Trim().ToUpper();
-                if (stateValue == "TRUE")
-                    frame.leftTriggerState = true;
-                else if (stateValue == "FALSE")
-                    frame.leftTriggerState = false;
+                // Left controller button states
+                if (columnIndices.ContainsKey("left_trigger_state"))
+                {
+                    int index = columnIndices["left_trigger_state"];
+                    if (index < values.Length && !string.IsNullOrEmpty(values[index]))
+                    {
+                        string stateValue = values[index].Trim().ToUpper();
+                        if (stateValue == "TRUE")
+                            frame.leftTriggerState = true;
+                        else if (stateValue == "FALSE")
+                            frame.leftTriggerState = false;
+                    }
+                }
+                
+                if (columnIndices.ContainsKey("left_grip_state"))
+                {
+                    int index = columnIndices["left_grip_state"];
+                    if (index < values.Length && !string.IsNullOrEmpty(values[index]))
+                    {
+                        string stateValue = values[index].Trim().ToUpper();
+                        if (stateValue == "TRUE")
+                            frame.leftGripState = true;
+                        else if (stateValue == "FALSE")
+                            frame.leftGripState = false;
+                    }
+                }
+                
+                // Right controller button states
+                if (columnIndices.ContainsKey("right_trigger_state"))
+                {
+                    int index = columnIndices["right_trigger_state"];
+                    if (index < values.Length && !string.IsNullOrEmpty(values[index]))
+                    {
+                        string stateValue = values[index].Trim().ToUpper();
+                        if (stateValue == "TRUE")
+                            frame.rightTriggerState = true;
+                        else if (stateValue == "FALSE")
+                            frame.rightTriggerState = false;
+                    }
+                }
+                
+                if (columnIndices.ContainsKey("right_grip_state"))
+                {
+                    int index = columnIndices["right_grip_state"];
+                    if (index < values.Length && !string.IsNullOrEmpty(values[index]))
+                    {
+                        string stateValue = values[index].Trim().ToUpper();
+                        if (stateValue == "TRUE")
+                            frame.rightGripState = true;
+                        else if (stateValue == "FALSE")
+                            frame.rightGripState = false;
+                    }
+                }
             }
-            
-            if (columnIndices.ContainsKey("left_grip_state") && 
-                values[columnIndices["left_grip_state"]].Trim() != "")
+            catch (Exception e)
             {
-                string stateValue = values[columnIndices["left_grip_state"]].Trim().ToUpper();
-                if (stateValue == "TRUE")
-                    frame.leftGripState = true;
-                else if (stateValue == "FALSE")
-                    frame.leftGripState = false;
-            }
-            
-            // Right controller button states
-            if (columnIndices.ContainsKey("right_trigger_state") && 
-                values[columnIndices["right_trigger_state"]].Trim() != "")
-            {
-                string stateValue = values[columnIndices["right_trigger_state"]].Trim().ToUpper();
-                if (stateValue == "TRUE")
-                    frame.rightTriggerState = true;
-                else if (stateValue == "FALSE")
-                    frame.rightTriggerState = false;
-            }
-            
-            if (columnIndices.ContainsKey("right_grip_state") && 
-                values[columnIndices["right_grip_state"]].Trim() != "")
-            {
-                string stateValue = values[columnIndices["right_grip_state"]].Trim().ToUpper();
-                if (stateValue == "TRUE")
-                    frame.rightGripState = true;
-                else if (stateValue == "FALSE")
-                    frame.rightGripState = false;
+                Debug.LogWarning($"Error parsing controller button states: {e.Message}");
+                // Continue with the frame, just without button states
             }
             
             return frame;
@@ -420,7 +494,12 @@ namespace XRT_OVR_Grabber
                 Debug.LogWarning("No pose data loaded. Cannot start replay.");
                 return;
             }
-            
+            // Check if OpenVR device controller is provided and connected
+            if (openVRDeviceController != null && !openVRDeviceController.IsConnectedToDriver())
+            {
+                Debug.LogWarning("OpenVR device controller is not connected to the driver. Cannot start replay.");
+                return;
+            }
             // Create visualizers if needed
             CreateVisualizersIfNeeded();
             
@@ -497,44 +576,64 @@ namespace XRT_OVR_Grabber
             return visualizer;
         }
 
+        // Store the last replay time to detect changes from Inspector
+        private float lastReplayTime = 0f;
+        
         /// <summary>
         /// Update is called once per frame
         /// </summary>
         private void Update()
         {
-            if (isReplaying && poseFrames.Count > 0)
+            if (poseFrames.Count > 0)
             {
-                // Update current replay time
-                currentReplayTime += Time.deltaTime * replaySpeed;
-                
-                // Find the frame to display based on timestamp
-                while (currentFrameIndex < poseFrames.Count - 1 && 
-                       poseFrames[currentFrameIndex + 1].timeStamp <= currentReplayTime)
+                // Check if currentReplayTime was manually adjusted in the Inspector
+                if (!Mathf.Approximately(lastReplayTime, currentReplayTime) && 
+                    !Mathf.Approximately(currentReplayTime, lastReplayTime + Time.deltaTime * replaySpeed))
                 {
-                    currentFrameIndex++;
+                    // User has manually adjusted the time, update the frame index
+                    UpdateFrameIndexFromTime();
+                    Debug.Log($"Replay time manually adjusted to {currentReplayTime:F2} seconds");
                 }
                 
-                // Apply the current frame's pose data
-                ApplyPoseFrame(poseFrames[currentFrameIndex]);
-                
-                // Check if replay is complete
-                if (currentFrameIndex >= poseFrames.Count - 1)
+                if (isReplaying)
                 {
-                    if (loopReplay)
+                    // Update current replay time
+                    currentReplayTime += Time.deltaTime * replaySpeed;
+                    
+                    // Find the frame to display based on timestamp
+                    while (currentFrameIndex < poseFrames.Count - 1 && 
+                           poseFrames[currentFrameIndex + 1].timeStamp <= currentReplayTime)
                     {
-                        // Loop back to the beginning
-                        currentFrameIndex = 0;
-                        replayStartTime = Time.time;
-                        currentReplayTime = 0f;
+                        currentFrameIndex++;
+                    }
+                    
+                    // Check if replay is complete
+                    if (currentFrameIndex >= poseFrames.Count - 1)
+                    {
+                        if (loopReplay)
+                        {
+                            // Loop back to the beginning
+                            currentFrameIndex = 0;
+                            replayStartTime = Time.time;
+                            currentReplayTime = 0f;
+                        }
+                        else
+                        {
+                            // End replay
+                            isReplaying = false;
+                            OnReplayComplete?.Invoke();
+                            Debug.Log("Replay complete");
+                        }
                     }
                     else
                     {
-                        // End replay
-                        isReplaying = false;
-                        OnReplayComplete?.Invoke();
-                        Debug.Log("Replay complete");
+                        // Apply the current frame's pose data
+                        ApplyPoseFrame(poseFrames[currentFrameIndex]);
                     }
                 }
+                
+                // Store current replay time for comparison in next frame
+                lastReplayTime = currentReplayTime;
             }
         }
 
@@ -644,6 +743,30 @@ namespace XRT_OVR_Grabber
             OnRightGripStateChanged?.Invoke(false);
             
             Debug.Log("Reset all controller button states");
+        }
+        
+        /// <summary>
+        /// Updates the current frame index based on the manually adjusted replay time
+        /// </summary>
+        private void UpdateFrameIndexFromTime()
+        {
+            if (poseFrames.Count == 0)
+                return;
+                
+            // Clamp the replay time to valid range
+            float maxTime = poseFrames[poseFrames.Count - 1].timeStamp;
+            currentReplayTime = Mathf.Clamp(currentReplayTime, 0f, maxTime);
+            
+            // Find the appropriate frame for the current time
+            for (int i = 0; i < poseFrames.Count; i++)
+            {
+                if (i == poseFrames.Count - 1 || poseFrames[i].timeStamp <= currentReplayTime && poseFrames[i + 1].timeStamp > currentReplayTime)
+                {
+                    currentFrameIndex = i;
+                    Debug.Log($"Seeking to frame {currentFrameIndex} at time {currentReplayTime:F2}s");
+                    return;
+                }
+            }
         }
     }
 

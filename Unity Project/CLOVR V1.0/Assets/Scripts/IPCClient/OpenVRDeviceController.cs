@@ -44,12 +44,6 @@ public class OpenVRDeviceController : MonoBehaviour
     private bool shouldConnect = true;
     private float lastUpdateTime = 0f;
     
-    // Cached transforms for pose replay to avoid creating/destroying GameObjects
-    private Transform cachedHmdTransform;
-    private Transform cachedLeftControllerTransform;
-    private Transform cachedRightControllerTransform;
-    private GameObject cachedTransformsContainer;
-    
     // Variables to track current button states
     private bool leftTriggerClick = false;
     private bool leftATouch = false;
@@ -97,35 +91,10 @@ public class OpenVRDeviceController : MonoBehaviour
             LogDebug($"Frame rate limited to {maxFrameRate} FPS");
         }
         
-        // Create cached transforms for pose replay
-        InitializeCachedTransforms();
-        
         // Start connection thread
         connectionThread = new Thread(ConnectionThreadFunction);
         connectionThread.IsBackground = true;
         connectionThread.Start();
-    }
-    
-    // Initialize cached transforms for pose replay
-    private void InitializeCachedTransforms()
-    {
-        // Create a container GameObject that won't be destroyed during scene changes
-        cachedTransformsContainer = new GameObject("OpenVRDeviceControllerCache");
-        DontDestroyOnLoad(cachedTransformsContainer);
-        cachedTransformsContainer.hideFlags = HideFlags.HideInHierarchy; // Hide in hierarchy to avoid clutter
-        
-        // Create cached transforms
-        GameObject hmdObj = new GameObject("CachedHMD");
-        hmdObj.transform.parent = cachedTransformsContainer.transform;
-        cachedHmdTransform = hmdObj.transform;
-        
-        GameObject leftControllerObj = new GameObject("CachedLeftController");
-        leftControllerObj.transform.parent = cachedTransformsContainer.transform;
-        cachedLeftControllerTransform = leftControllerObj.transform;
-        
-        GameObject rightControllerObj = new GameObject("CachedRightController");
-        rightControllerObj.transform.parent = cachedTransformsContainer.transform;
-        cachedRightControllerTransform = rightControllerObj.transform;
     }
 
     // Update is called once per frame
@@ -175,12 +144,6 @@ public class OpenVRDeviceController : MonoBehaviour
         if (connectionThread != null && connectionThread.IsAlive)
         {
             connectionThread.Join(1000); // Wait up to 1 second for the thread to finish
-        }
-        
-        // Clean up cached transforms
-        if (cachedTransformsContainer != null)
-        {
-            Destroy(cachedTransformsContainer);
         }
     }
 
@@ -725,15 +688,15 @@ public class OpenVRDeviceController : MonoBehaviour
         
         try
         {
-            // Apply HMD pose using cached transform
-            cachedHmdTransform.position = frame.hmdPosition;
-            cachedHmdTransform.rotation = frame.hmdRotation;
-            SendHMDPose(cachedHmdTransform);
+            // Apply HMD pose using transform
+            hmdTransform.position = frame.hmdPosition;
+            hmdTransform.rotation = frame.hmdRotation;
+            SendHMDPose(hmdTransform);
             
-            // Apply left controller pose using cached transform
-            cachedLeftControllerTransform.position = frame.leftControllerPosition;
-            cachedLeftControllerTransform.rotation = frame.leftControllerRotation;
-            SendControllerPose(cachedLeftControllerTransform, true);
+            // Apply left controller pose using transform
+            leftControllerTransform.position = frame.leftControllerPosition;
+            leftControllerTransform.rotation = frame.leftControllerRotation;
+            SendControllerPose(leftControllerTransform, true);
             
             // Apply left controller button states
             // Only send button state if it's different from the current state to avoid flooding the pipe
@@ -749,10 +712,10 @@ public class OpenVRDeviceController : MonoBehaviour
                 leftGripClick = frame.leftGripState;
             }
             
-            // Apply right controller pose using cached transform
-            cachedRightControllerTransform.position = frame.rightControllerPosition;
-            cachedRightControllerTransform.rotation = frame.rightControllerRotation;
-            SendControllerPose(cachedRightControllerTransform, false);
+            // Apply right controller pose using transform
+            rightControllerTransform.position = frame.rightControllerPosition;
+            rightControllerTransform.rotation = frame.rightControllerRotation;
+            SendControllerPose(rightControllerTransform, false);
             
             // Apply right controller button states
             if (rightTriggerClick != frame.rightTriggerState)

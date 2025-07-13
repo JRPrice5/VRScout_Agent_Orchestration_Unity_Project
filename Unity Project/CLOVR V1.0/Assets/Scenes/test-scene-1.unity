@@ -219,7 +219,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 4
+  m_RootOrder: 5
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!54 &164483985
 Rigidbody:
@@ -527,7 +527,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 6
+  m_RootOrder: 7
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &900137488
 GameObject:
@@ -626,6 +626,78 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_RootOrder: 2
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &990495812
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 990495814}
+  - component: {fileID: 990495813}
+  m_Layer: 0
+  m_Name: PoseReplayer
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &990495813
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 990495812}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8bb48292e662add4498617fc55ba193b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  csvFilePath: D:/CLOVR_Output/bs-data/bs___1/Poses/Poses_and_Interactions_2025-07-12-15-04-11-494.csv
+  isReplaying: 0
+  replaySpeed: 1
+  loopReplay: 0
+  maxFrameRate: 60
+  _currentFrameIndex: 0
+  hmdObject: {fileID: 0}
+  leftControllerObject: {fileID: 0}
+  rightControllerObject: {fileID: 0}
+  openVRDeviceController: {fileID: 0}
+  OnReplayComplete:
+    m_PersistentCalls:
+      m_Calls: []
+  OnPoseFrameApplied:
+    m_PersistentCalls:
+      m_Calls: []
+  OnLeftTriggerStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  OnLeftGripStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  OnRightTriggerStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  OnRightGripStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!4 &990495814
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 990495812}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_RootOrder: 4
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1295650893
 GameObject:
@@ -739,7 +811,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 5
+  m_RootOrder: 6
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1859578383
 GameObject:
@@ -751,9 +823,8 @@ GameObject:
   m_Component:
   - component: {fileID: 1859578385}
   - component: {fileID: 1859578386}
-  - component: {fileID: 1859578387}
   m_Layer: 0
-  m_Name: VDeviceTest
+  m_Name: VDeviceController
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -796,30 +867,3 @@ MonoBehaviour:
   sendTestButtonPresses: 1
   triggerClickKey: 32
   switchControllerKey: 9
---- !u!114 &1859578387
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1859578383}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8bb48292e662add4498617fc55ba193b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  csvFilePath: D:/CLOVR_Output/Data/BS___1/Poses/Poses_and_Interactions_2025-07-06-02-30-23-790.csv
-  isReplaying: 0
-  replaySpeed: 1
-  loopReplay: 0
-  maxFrameRate: 60
-  hmdObject: {fileID: 164483980}
-  leftControllerObject: {fileID: 1295650893}
-  rightControllerObject: {fileID: 811000105}
-  virtualDevicePoseManager: {fileID: 0}
-  OnReplayComplete:
-    m_PersistentCalls:
-      m_Calls: []
-  OnPoseFrameApplied:
-    m_PersistentCalls:
-      m_Calls: []
