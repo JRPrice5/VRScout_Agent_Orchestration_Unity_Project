@@ -509,6 +509,13 @@ namespace XRT_OVR_Grabber
             currentReplayTime = 0f;
             isReplaying = true;
             
+            // Disable automatic updates in OpenVRDeviceController when replaying
+            if (openVRDeviceController != null)
+            {
+                openVRDeviceController.enableAutomaticUpdates = false;
+                Debug.Log("Disabled automatic updates in OpenVRDeviceController for replay");
+            }
+            
             // Reset button states
             ResetButtonStates();
             
@@ -524,6 +531,13 @@ namespace XRT_OVR_Grabber
                 return;
             
             isReplaying = false;
+    
+            // Re-enable automatic updates in OpenVRDeviceController when replay stops
+            if (openVRDeviceController != null)
+            {
+                openVRDeviceController.enableAutomaticUpdates = true;
+                Debug.Log("Re-enabled automatic updates in OpenVRDeviceController after replay");
+            }
             
             // Reset button states
             ResetButtonStates();
@@ -536,6 +550,7 @@ namespace XRT_OVR_Grabber
         /// </summary>
         public void TogglePauseReplay()
         {
+            openVRDeviceController.enableAutomaticUpdates = !openVRDeviceController.enableAutomaticUpdates;
             isReplaying = !isReplaying;
             Debug.Log(isReplaying ? "Resumed pose replay" : "Paused pose replay");
         }

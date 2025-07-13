@@ -35,6 +35,9 @@ public class OpenVRDeviceController : MonoBehaviour
     [Header("Debug")]
     public bool showDebugLogs = true;
     public bool sendTestButtonPresses = false;
+    
+    [Tooltip("Enable automatic pose updates in Update method. Set to false if another script will handle pose updates.")]
+    public bool enableAutomaticUpdates = true;
 
     // Private variables
     private NamedPipeClientStream pipeClient;
@@ -100,6 +103,9 @@ public class OpenVRDeviceController : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        // Skip update if automatic updates are disabled
+        if (!enableAutomaticUpdates) return;
+        
         // Check if it's time to send an update
         if (isConnected && Time.time - lastUpdateTime >= updateInterval)
         {
@@ -108,19 +114,19 @@ public class OpenVRDeviceController : MonoBehaviour
             // Send HMD pose if available
             if (hmdTransform != null)
             {
-                SendHMDPose(hmdTransform);
+                SendHMDPose(hmdTransform, true); // Transform Unity pose to OpenVR pose
             }
 
             // Send left controller pose if available
             if (leftControllerTransform != null)
             {
-                SendControllerPose(leftControllerTransform, true);
+                SendControllerPose(leftControllerTransform, true, true); // Transform Unity pose to OpenVR pose
             }
 
             // Send right controller pose if available
             if (rightControllerTransform != null)
             {
-                SendControllerPose(rightControllerTransform, false);
+                SendControllerPose(rightControllerTransform, false, true); // Transform Unity pose to OpenVR pose
             }
 
             // Send test button presses if enabled
@@ -206,7 +212,7 @@ public class OpenVRDeviceController : MonoBehaviour
     }
 
     // Send HMD pose to the server
-    private void SendHMDPose(Transform hmdTransform)
+    private void SendHMDPose(Transform hmdTransform, bool transformToOpenVR = false)
     {
         if (!isConnected) return;
 
@@ -234,6 +240,18 @@ public class OpenVRDeviceController : MonoBehaviour
                 angularVelocity = rb.angularVelocity;
             }
             
+            // Transform from Unity to OpenVR coordinate system if requested
+            if (transformToOpenVR)
+            {
+                // Unity uses left-handed, OpenVR uses right-handed coordinate system
+                position.z = -position.z;
+                rotation.x = -rotation.x;
+                rotation.y = -rotation.y;
+                velocity.z = -velocity.z;
+                angularVelocity.x = -angularVelocity.x;
+                angularVelocity.y = -angularVelocity.y;
+            }
+            
             // Create JSON message
             string json = $"{{\"command\":\"hmd_pose\"," +
                           $"\"pos_x\":{position.x},\"pos_y\":{position.y},\"pos_z\":{position.z}," +
@@ -253,7 +271,7 @@ public class OpenVRDeviceController : MonoBehaviour
     }
 
     // Send controller pose to the server
-    private void SendControllerPose(Transform controllerTransform, bool isLeft)
+    private void SendControllerPose(Transform controllerTransform, bool isLeft, bool transformToOpenVR = false)
     {
         if (!isConnected) return;
 
@@ -279,6 +297,18 @@ public class OpenVRDeviceController : MonoBehaviour
             {
                 velocity = rb.velocity;
                 angularVelocity = rb.angularVelocity;
+            }
+            
+            // Transform from Unity to OpenVR coordinate system if requested
+            if (transformToOpenVR)
+            {
+                // Unity uses left-handed, OpenVR uses right-handed coordinate system
+                position.z = -position.z;
+                rotation.x = -rotation.x;
+                rotation.y = -rotation.y;
+                velocity.z = -velocity.z;
+                angularVelocity.x = -angularVelocity.x;
+                angularVelocity.y = -angularVelocity.y;
             }
             
             // Create JSON message
@@ -691,12 +721,12 @@ public class OpenVRDeviceController : MonoBehaviour
             // Apply HMD pose using transform
             hmdTransform.position = frame.hmdPosition;
             hmdTransform.rotation = frame.hmdRotation;
-            SendHMDPose(hmdTransform);
+            SendHMDPose(hmdTransform, true); // Transform Unity pose to OpenVR pose
             
             // Apply left controller pose using transform
             leftControllerTransform.position = frame.leftControllerPosition;
             leftControllerTransform.rotation = frame.leftControllerRotation;
-            SendControllerPose(leftControllerTransform, true);
+            SendControllerPose(leftControllerTransform, true, true); // Transform Unity pose to OpenVR pose
             
             // Apply left controller button states
             // Only send button state if it's different from the current state to avoid flooding the pipe
@@ -715,7 +745,7 @@ public class OpenVRDeviceController : MonoBehaviour
             // Apply right controller pose using transform
             rightControllerTransform.position = frame.rightControllerPosition;
             rightControllerTransform.rotation = frame.rightControllerRotation;
-            SendControllerPose(rightControllerTransform, false);
+            SendControllerPose(rightControllerTransform, false, true); // Transform Unity pose to OpenVR pose
             
             // Apply right controller button states
             if (rightTriggerClick != frame.rightTriggerState)
