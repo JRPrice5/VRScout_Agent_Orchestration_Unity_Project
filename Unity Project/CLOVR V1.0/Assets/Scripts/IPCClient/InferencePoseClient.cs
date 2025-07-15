@@ -483,6 +483,8 @@ namespace CLOVR.IPCClient
             // Capture and encode the image asynchronously
             string base64Image = "";
             bool imageProcessingComplete = false;
+            int textureWidth = imageWidth > 0 ? imageWidth : 224; // Default width if not set
+            int textureHeight = imageHeight > 0 ? imageHeight : 224; // Default height if not set
             
             // Start the asynchronous image capture and processing
             yield return StartCoroutine(CaptureAndEncodeImageAsync((result) => {
@@ -498,12 +500,15 @@ namespace CLOVR.IPCClient
             
             try
             {
-                // Create state data
+                // Create state data with texture dimensions for raw texture format
                 var stateData = new StateData
                 {
                     qpos = qpos,
                     image = base64Image,
-                    timestep = currentTimestep
+                    timestep = currentTimestep,
+                    imageWidth = textureWidth,
+                    imageHeight = textureHeight,
+                    imageFormat = "raw" // Indicate we're using raw texture data
                 };
 
                 // Convert to JSON
@@ -839,47 +844,66 @@ namespace CLOVR.IPCClient
             
             try
             {
-                // Create texture from request data
-                Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
-                
-                // Copy the data
-                for (var i = 0; i < request.layerCount; i++)
-                    originalTexture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
-                
-                originalTexture.Apply();
-                
                 // Apply compression if enabled
-                Texture2D finalTexture = originalTexture;
+                int finalWidth = originalWidth;
+                int finalHeight = originalHeight;
+                
                 if (enableTextureCompression && imageWidth > 0 && imageHeight > 0)
                 {
-                    // Create a new texture with the compressed dimensions
-                    Texture2D compressedTexture = new Texture2D(imageWidth, imageHeight, TextureFormat.RGBA32, false);
+                    finalWidth = imageWidth;
+                    finalHeight = imageHeight;
                     
                     // Create a temporary RenderTexture for resizing
-                    RenderTexture rt = RenderTexture.GetTemporary(imageWidth, imageHeight);
-                    RenderTexture.active = rt;
+                    RenderTexture rt = RenderTexture.GetTemporary(finalWidth, finalHeight, 0, RenderTextureFormat.ARGB32);
                     
-                    // Copy and resize the original texture to the RenderTexture
+                    // Create a temporary texture to hold the original data
+                    Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
+                    
+                    // Copy the data from request
+                    for (var i = 0; i < request.layerCount; i++)
+                        originalTexture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
+                    
+                    originalTexture.Apply();
+                    
+                    // Blit to resize
                     Graphics.Blit(originalTexture, rt);
                     
-                    // Read the resized texture back
-                    compressedTexture.ReadPixels(new Rect(0, 0, imageWidth, imageHeight), 0, 0);
-                    compressedTexture.Apply();
+                    // Create the final texture at the desired size
+                    Texture2D resizedTexture = new Texture2D(finalWidth, finalHeight, TextureFormat.RGB24, false);
+                    RenderTexture.active = rt;
+                    resizedTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
+                    resizedTexture.Apply();
+                    
+                    // Get raw data directly
+                    byte[] rawData = resizedTexture.GetRawTextureData();
                     
                     // Clean up
                     RenderTexture.active = null;
                     RenderTexture.ReleaseTemporary(rt);
                     Destroy(originalTexture);
+                    Destroy(resizedTexture);
                     
-                    finalTexture = compressedTexture;
-                    Debug.Log($"[InferencePoseClient] Eye texture compressed from {originalWidth}x{originalHeight} to {imageWidth}x{imageHeight}");
+                    // Pass the raw data directly
+                    onComplete?.Invoke(rawData);
                 }
-                
-                // Encode the texture
-                byte[] bytesOut = finalTexture.EncodeToPNG();
-                Destroy(finalTexture);
-                
-                onComplete?.Invoke(bytesOut);
+                else
+                {
+                    // No compression - get raw data directly from the request
+                    // Create a texture with the right format for raw data extraction
+                    Texture2D texture = new Texture2D(request.width, request.height, TextureFormat.RGB24, false);
+                    
+                    // Copy the data
+                    for (var i = 0; i < request.layerCount; i++)
+                        texture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
+                    
+                    texture.Apply();
+                    
+                    // Get raw data directly
+                    byte[] rawData = texture.GetRawTextureData();
+                    Destroy(texture);
+                    
+                    onComplete?.Invoke(rawData);
+                }
             }
             catch (Exception e)
             {
@@ -893,35 +917,34 @@ namespace CLOVR.IPCClient
         /// </summary>
         private byte[] ProcessTextureWithGPUReadback(Texture2D texIn)
         {
-            // Create a render texture as source for the readback
-            var source = RenderTexture.GetTemporary(texIn.width, texIn.height, 0, RenderTextureFormat.Default, RenderTextureReadWrite.Linear);
-            source.Create();
-            Graphics.Blit(texIn, source);
+            if (!SystemInfo.supportsAsyncGPUReadback)
+            {
+                Debug.LogWarning("[InferencePoseClient] AsyncGPUReadback not supported on this platform. Using direct processing.");
+                return ProcessTextureDirectly(texIn);
+            }
             
-            // Create a completion source to wait for the async operation
+            // Create a TaskCompletionSource to wait for the async operation
             var completionSource = new TaskCompletionSource<byte[]>();
-            bool hasError = false;
             
             // Request the readback
-            AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, 
-                (AsyncGPUReadbackRequest request) => OnCompleteReadback(request, texIn.width, texIn.height, (bytes) => {
+            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(texIn, 0, (AsyncGPUReadbackRequest req) => {
+                OnCompleteReadback(req, texIn.width, texIn.height, (bytes) => {
                     completionSource.SetResult(bytes);
-                    if (bytes == null) hasError = true;
-                }));
+                });
+            });
             
-            // Release the source after the request is initiated
-            source.Release();
-            
-            // Wait for completion with a timeout
-            if (!completionSource.Task.Wait(1000) || hasError)
+            // Wait for the result with a timeout
+            if (completionSource.Task.Wait(1000))
+            {
+                return completionSource.Task.Result;
+            }
+            else
             {
                 Debug.LogWarning("[InferencePoseClient] GPU readback timed out or had an error");
                 return null;
             }
-            
-            return completionSource.Task.Result;
         }
-
+        
         /// <summary>
         /// Process texture directly without AsyncGPUReadback
         /// </summary>
@@ -930,48 +953,49 @@ namespace CLOVR.IPCClient
             try
             {
                 // Create a render texture for processing
-                RenderTexture renderTexture = new RenderTexture(texIn.width, texIn.height, 24);
+                RenderTexture renderTexture = new RenderTexture(texIn.width, texIn.height, 0, RenderTextureFormat.ARGB32);
                 RenderTexture.active = renderTexture;
                 Graphics.Blit(texIn, renderTexture);
                 
-                // Create a texture to read into
-                Texture2D texture = new Texture2D(renderTexture.width, renderTexture.height, TextureFormat.RGBA32, false);
-                texture.ReadPixels(new Rect(0, 0, renderTexture.width, renderTexture.height), 0, 0);
-                texture.Apply();
-                
                 // Apply compression if enabled
+                int finalWidth = texIn.width;
+                int finalHeight = texIn.height;
+                TextureFormat format = TextureFormat.RGB24; // Use RGB24 for more efficient raw data
+                
                 if (enableTextureCompression && imageWidth > 0 && imageHeight > 0)
                 {
+                    finalWidth = imageWidth;
+                    finalHeight = imageHeight;
+                    
                     // Create a temporary RenderTexture for resizing
-                    RenderTexture rt = RenderTexture.GetTemporary(imageWidth, imageHeight);
-                    RenderTexture.active = rt;
+                    RenderTexture rt = RenderTexture.GetTemporary(finalWidth, finalHeight, 0, RenderTextureFormat.ARGB32);
                     
                     // Copy and resize the original texture to the RenderTexture
-                    Graphics.Blit(texture, rt);
+                    Graphics.Blit(texIn, rt);
                     
-                    // Read the resized texture back
-                    Texture2D compressedTexture = new Texture2D(imageWidth, imageHeight, TextureFormat.RGBA32, false);
-                    compressedTexture.ReadPixels(new Rect(0, 0, imageWidth, imageHeight), 0, 0);
-                    compressedTexture.Apply();
-                    
-                    // Clean up
-                    RenderTexture.active = null;
-                    RenderTexture.ReleaseTemporary(rt);
-                    Destroy(texture);
-                    
-                    texture = compressedTexture;
-                    Debug.Log($"[InferencePoseClient] Left eye texture compressed from {texIn.width}x{texIn.height} to {imageWidth}x{imageHeight}");
+                    // Clean up the first render texture
+                    RenderTexture.active = rt;
+                    Destroy(renderTexture);
+                    renderTexture = rt;
                 }
                 
-                // Encode the texture
-                byte[] bytes = texture.EncodeToPNG();
+                // Create a texture to read into with the final dimensions
+                Texture2D texture = new Texture2D(finalWidth, finalHeight, format, false);
+                texture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
+                texture.Apply();
+                
+                // Get raw data directly - much faster than encoding to PNG
+                byte[] rawData = texture.GetRawTextureData();
                 
                 // Clean up
                 RenderTexture.active = null;
+                if (renderTexture != null)
+                {
+                    RenderTexture.ReleaseTemporary(renderTexture);
+                }
                 Destroy(texture);
-                Destroy(renderTexture);
                 
-                return bytes;
+                return rawData;
             }
             catch (Exception e)
             {
@@ -984,7 +1008,7 @@ namespace CLOVR.IPCClient
         /// Stores controller input values received from actions for use in GetCurrentQPos
         /// </summary>
         private void StoreControllerInputValues(float leftIndex, float rightIndex, float leftHand, float rightHand, 
-                                             float leftThumbX, float leftThumbY, float rightThumbX, float rightThumbY)
+                                              float leftThumbX, float leftThumbY, float rightThumbX, float rightThumbY)
         {
             leftIndexTrigger = leftIndex;
             rightIndexTrigger = rightIndex;
@@ -1125,6 +1149,9 @@ namespace CLOVR.IPCClient
             public float[] qpos;
             public string image;
             public int timestep;
+            public int imageWidth;
+            public int imageHeight;
+            public string imageFormat = "raw"; // Indicates raw texture data instead of PNG/JPG
         }
 
         [Serializable]
