@@ -845,6 +845,7 @@ GameObject:
   - component: {fileID: 1859578385}
   - component: {fileID: 1859578386}
   - component: {fileID: 1859578387}
+  - component: {fileID: 1859578388}
   m_Layer: 0
   m_Name: VDeviceController
   m_TagString: Untagged
@@ -913,6 +914,24 @@ MonoBehaviour:
   updateInterval: 0.033
   maxUpdatesBetweenSends: 3
   deviceController: {fileID: 1859578386}
-  headTransform: {fileID: 0}
-  leftControllerTransform: {fileID: 0}
-  rightControllerTransform: {fileID: 0}
+  headTransform: {fileID: 164483984}
+  leftControllerTransform: {fileID: 1295650898}
+  rightControllerTransform: {fileID: 811000110}
+--- !u!114 &1859578388
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859578383}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d8c8e34b9d2ef44d8264dc66cba0ae9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  inferenceClient: {fileID: 1859578387}
+  deviceController: {fileID: 1859578386}
+  startConnectionKey: 282
+  stopConnectionKey: 283
+  toggleAutomaticUpdatesKey: 284
+  showDebugLogs: 1

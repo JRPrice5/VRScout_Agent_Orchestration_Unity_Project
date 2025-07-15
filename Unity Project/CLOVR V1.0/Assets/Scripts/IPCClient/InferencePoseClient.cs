@@ -32,6 +32,8 @@ namespace CLOVR.IPCClient
         [SerializeField] private bool enableTextureCompression = true;
         [Tooltip("Use AsyncGPUReadback for more efficient texture capture")]
         [SerializeField] private bool useAsyncGPUReadback = true;
+        [Tooltip("Use asynchronous coroutines for non-blocking texture processing")]
+        [SerializeField] private bool useAsyncProcessing = true;
 
         // OpenVR system reference
         private CVRSystem _vrSystem;
@@ -180,7 +182,16 @@ namespace CLOVR.IPCClient
                     {
                         // Reset counter when action is applied
                         updatesSinceLastAction = 0;
-                        SendStateToServer();
+                        
+                        // Use either synchronous or asynchronous processing based on settings
+                        if (useAsyncProcessing)
+                        {
+                            StartCoroutine(SendStateToServerAsync());
+                        }
+                        else
+                        {
+                            SendStateToServer();
+                        }
                     }
                     else
                     {
@@ -190,7 +201,16 @@ namespace CLOVR.IPCClient
                         // After maxUpdatesBetweenSends updates without an action, retry sending state
                         if (updatesSinceLastAction >= maxUpdatesBetweenSends)
                         {
-                            SendStateToServer();
+                            // Use either synchronous or asynchronous processing based on settings
+                            if (useAsyncProcessing)
+                            {
+                                StartCoroutine(SendStateToServerAsync());
+                            }
+                            else
+                            {
+                                SendStateToServer();
+                            }
+                            
                             Debug.Log($"Retry sending state after {maxUpdatesBetweenSends} updates without action");
                             updatesSinceLastAction = 0; // Reset counter after retry
                         }
@@ -438,6 +458,92 @@ namespace CLOVR.IPCClient
             }
         }
 
+        private IEnumerator SendStateToServerAsync()
+        {
+            // Get the current qpos and timestep
+            float[] qpos = null;
+            int currentTimestep = 0;
+            
+            try
+            {   
+                qpos = GetCurrentQPos();
+                
+                lock (lockObject)
+                {
+                    currentTimestep = clientTimestep;
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Error getting current state: {e.Message}");
+                HandleConnectionError();
+                yield break;
+            }
+            
+            // Capture and encode the image asynchronously
+            string base64Image = "";
+            bool imageProcessingComplete = false;
+            
+            // Start the asynchronous image capture and processing
+            yield return StartCoroutine(CaptureAndEncodeImageAsync((result) => {
+                base64Image = result;
+                imageProcessingComplete = true;
+            }));
+            
+            // Wait for the image processing to complete
+            while (!imageProcessingComplete)
+            {
+                yield return null;
+            }
+            
+            try
+            {
+                // Create state data
+                var stateData = new StateData
+                {
+                    qpos = qpos,
+                    image = base64Image,
+                    timestep = currentTimestep
+                };
+
+                // Convert to JSON
+                string jsonData = JsonUtility.ToJson(stateData);
+                
+                // Send data to server
+                byte[] data = Encoding.UTF8.GetBytes(jsonData + "END_OF_MESSAGE");
+                
+                lock (lockObject)
+                {
+                    if (isConnected && stream != null)
+                    {
+                        stream.Write(data, 0, data.Length);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Error sending state data asynchronously: {e.Message}");
+                HandleConnectionError();
+            }
+        }
+
+        /// <summary>
+        /// Helper method to handle connection errors
+        /// </summary>
+        private void HandleConnectionError()
+        {
+            lock (lockObject)
+            {
+                isConnected = false;
+            }
+            
+            // Attempt to reconnect
+            if (shouldReconnect)
+            {
+                Task.Run(() => ConnectToServer());
+            }
+        }
+
         private float[] GetCurrentQPos()
         {
             // Create array to hold all state variables
@@ -499,6 +605,9 @@ namespace CLOVR.IPCClient
             return qpos.ToArray();
         }
 
+        /// <summary>
+        /// Captures and encodes the left eye image synchronously
+        /// </summary>
         private string CaptureAndEncodeImage()
         {
             if (_vrSystem == null)
@@ -548,7 +657,90 @@ namespace CLOVR.IPCClient
             
             return "";
         }
-        
+
+        /// <summary>
+        /// Captures and encodes the left eye image asynchronously using coroutines
+        /// </summary>
+        private IEnumerator CaptureAndEncodeImageAsync(Action<string> onComplete)
+        {
+            if (_vrSystem == null)
+            {
+                Debug.LogError("[InferencePoseClient] OpenVR system not available!");
+                onComplete?.Invoke("");
+                yield break;
+            }
+
+            Texture2D eyeTexture = null;
+            
+            try
+            {
+                // Get the left eye texture directly from OpenVR
+                eyeTexture = CollectTextureFromEye(EVREye.Eye_Left);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[InferencePoseClient] Error collecting eye texture: {e.Message}");
+                onComplete?.Invoke("");
+                yield break;
+            }
+            
+            if (eyeTexture == null)
+            {
+                Debug.LogError("[InferencePoseClient] Failed to collect left eye texture!");
+                onComplete?.Invoke("");
+                yield break;
+            }
+            
+            // Process the texture asynchronously if supported
+            if (useAsyncGPUReadback && SystemInfo.supportsAsyncGPUReadback)
+            {
+                // Create a local variable to capture the eyeTexture for the closure
+                Texture2D textureCopy = eyeTexture;
+                
+                // Start the asynchronous processing
+                yield return StartCoroutine(ProcessTextureWithGPUReadbackAsync(eyeTexture, (bytes) => {
+                    // This callback will be executed when the GPU readback is complete
+                    if (bytes != null && bytes.Length > 0)
+                    {
+                        string base64 = Convert.ToBase64String(bytes);
+                        onComplete?.Invoke(base64);
+                    }
+                    else
+                    {
+                        onComplete?.Invoke("");
+                    }
+                    
+                    // Clean up the texture
+                    Destroy(textureCopy);
+                }));
+                
+                // The callback will handle the completion, so we're done here
+                yield break;
+            }
+            
+            try
+            {
+                // Fallback to direct texture processing
+                byte[] directBytes = ProcessTextureDirectly(eyeTexture);
+                Destroy(eyeTexture);
+                
+                if (directBytes != null && directBytes.Length > 0)
+                {
+                    onComplete?.Invoke(Convert.ToBase64String(directBytes));
+                }
+                else
+                {
+                    onComplete?.Invoke("");
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[InferencePoseClient] Error processing texture directly: {e.Message}");
+                Destroy(eyeTexture);
+                onComplete?.Invoke("");
+            }
+        }
+
         /// <summary>
         /// Collects the texture from the specified eye using OpenVR
         /// </summary>
@@ -583,7 +775,121 @@ namespace CLOVR.IPCClient
         
         /// <summary>
         /// Process texture using AsyncGPUReadback for efficient texture processing
-        /// This is a synchronous wrapper around the async operation
+        /// This is an asynchronous implementation using coroutines
+        /// </summary>
+        private IEnumerator ProcessTextureWithGPUReadbackAsync(Texture2D texIn, Action<byte[]> onComplete)
+        {
+            // Create a render texture as source for the readback
+            RenderTexture source = null;
+            AsyncGPUReadbackRequest req = default;
+            bool requestInitiated = false;
+            
+            try
+            {
+                source = RenderTexture.GetTemporary(texIn.width, texIn.height, 0, RenderTextureFormat.Default, RenderTextureReadWrite.Linear);
+                source.Create();
+                Graphics.Blit(texIn, source);
+                
+                // Request the readback
+                req = AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, 
+                    (AsyncGPUReadbackRequest request) => OnCompleteReadback(request, texIn.width, texIn.height, onComplete));
+                requestInitiated = true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[InferencePoseClient] Error in GPU readback: {e.Message}");
+                onComplete?.Invoke(null);
+                
+                // Early cleanup if exception occurs during setup
+                if (source != null)
+                {
+                    source.Release();
+                }
+                yield break; // Exit the coroutine
+            }
+            
+            // Wait for the request to complete without blocking the main thread
+            // This is outside the try block so we can use yield
+            if (requestInitiated)
+            {
+                while (!req.done)
+                {
+                    yield return new WaitForEndOfFrame();
+                }
+            }
+            
+            // Cleanup after waiting
+            if (source != null)
+            {
+                source.Release();
+            }
+        }
+
+        /// <summary>
+        /// Callback for when the GPU readback is complete
+        /// </summary>
+        private void OnCompleteReadback(AsyncGPUReadbackRequest request, int originalWidth, int originalHeight, Action<byte[]> onComplete)
+        {
+            if (request.hasError)
+            {
+                Debug.LogError("[InferencePoseClient] GPU readback error");
+                onComplete?.Invoke(null);
+                return;
+            }
+            
+            try
+            {
+                // Create texture from request data
+                Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
+                
+                // Copy the data
+                for (var i = 0; i < request.layerCount; i++)
+                    originalTexture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
+                
+                originalTexture.Apply();
+                
+                // Apply compression if enabled
+                Texture2D finalTexture = originalTexture;
+                if (enableTextureCompression && imageWidth > 0 && imageHeight > 0)
+                {
+                    // Create a new texture with the compressed dimensions
+                    Texture2D compressedTexture = new Texture2D(imageWidth, imageHeight, TextureFormat.RGBA32, false);
+                    
+                    // Create a temporary RenderTexture for resizing
+                    RenderTexture rt = RenderTexture.GetTemporary(imageWidth, imageHeight);
+                    RenderTexture.active = rt;
+                    
+                    // Copy and resize the original texture to the RenderTexture
+                    Graphics.Blit(originalTexture, rt);
+                    
+                    // Read the resized texture back
+                    compressedTexture.ReadPixels(new Rect(0, 0, imageWidth, imageHeight), 0, 0);
+                    compressedTexture.Apply();
+                    
+                    // Clean up
+                    RenderTexture.active = null;
+                    RenderTexture.ReleaseTemporary(rt);
+                    Destroy(originalTexture);
+                    
+                    finalTexture = compressedTexture;
+                    Debug.Log($"[InferencePoseClient] Eye texture compressed from {originalWidth}x{originalHeight} to {imageWidth}x{imageHeight}");
+                }
+                
+                // Encode the texture
+                byte[] bytesOut = finalTexture.EncodeToPNG();
+                Destroy(finalTexture);
+                
+                onComplete?.Invoke(bytesOut);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
+                onComplete?.Invoke(null);
+            }
+        }
+
+        /// <summary>
+        /// Legacy synchronous method for backward compatibility
         /// </summary>
         private byte[] ProcessTextureWithGPUReadback(Texture2D texIn)
         {
@@ -598,68 +904,12 @@ namespace CLOVR.IPCClient
             
             // Request the readback
             AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, 
-                (AsyncGPUReadbackRequest request) => {
-                    if (request.hasError)
-                    {
-                        Debug.LogError("[InferencePoseClient] GPU readback error");
-                        completionSource.SetResult(null);
-                        hasError = true;
-                        return;
-                    }
-                    
-                    try
-                    {
-                        // Create texture from request data
-                        Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
-                        
-                        // Copy the data
-                        for (var i = 0; i < request.layerCount; i++)
-                            originalTexture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
-                        
-                        originalTexture.Apply();
-                        
-                        // Apply compression if enabled
-                        Texture2D finalTexture = originalTexture;
-                        if (enableTextureCompression && imageWidth > 0 && imageHeight > 0)
-                        {
-                            // Create a new texture with the compressed dimensions
-                            Texture2D compressedTexture = new Texture2D(imageWidth, imageHeight, TextureFormat.RGBA32, false);
-                            
-                            // Create a temporary RenderTexture for resizing
-                            RenderTexture rt = RenderTexture.GetTemporary(imageWidth, imageHeight);
-                            RenderTexture.active = rt;
-                            
-                            // Copy and resize the original texture to the RenderTexture
-                            Graphics.Blit(originalTexture, rt);
-                            
-                            // Read the resized texture back
-                            compressedTexture.ReadPixels(new Rect(0, 0, imageWidth, imageHeight), 0, 0);
-                            compressedTexture.Apply();
-                            
-                            // Clean up
-                            RenderTexture.active = null;
-                            RenderTexture.ReleaseTemporary(rt);
-                            Destroy(originalTexture);
-                            
-                            finalTexture = compressedTexture;
-                            Debug.Log($"[InferencePoseClient] Left eye texture compressed from {request.width}x{request.height} to {imageWidth}x{imageHeight}");
-                        }
-                        
-                        // Encode the texture
-                        byte[] bytesOut = finalTexture.EncodeToPNG();
-                        Destroy(finalTexture);
-                        
-                        completionSource.SetResult(bytesOut);
-                    }
-                    catch (Exception e)
-                    {
-                        Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
-                        completionSource.SetResult(null);
-                    }
-                });
+                (AsyncGPUReadbackRequest request) => OnCompleteReadback(request, texIn.width, texIn.height, (bytes) => {
+                    completionSource.SetResult(bytes);
+                    if (bytes == null) hasError = true;
+                }));
             
-            // Wait for the async operation to complete (blocking)
-            // In a real async implementation, we would return a Task<string> instead
+            // Release the source after the request is initiated
             source.Release();
             
             // Wait for completion with a timeout
@@ -671,7 +921,7 @@ namespace CLOVR.IPCClient
             
             return completionSource.Task.Result;
         }
-        
+
         /// <summary>
         /// Process texture directly without AsyncGPUReadback
         /// </summary>
