@@ -83,9 +83,9 @@ namespace CLOVR.IPCClient
                 Debug.LogError("[InferencePoseClient] OpenVR system not available!");
             }
 
-            if (deviceController == null)
+            if (deviceController == null || deviceController.IsConnectedToDriver() == false)
             {
-                Debug.LogError("[InferencePoseClient] OpenVRDeviceController not assigned!");
+                Debug.LogError("[InferencePoseClient] OpenVRDeviceController not assigned or not connected to driver!");
             }
 
             if (headTransform == null || leftControllerTransform == null || rightControllerTransform == null)
@@ -94,7 +94,7 @@ namespace CLOVR.IPCClient
             }
 
             // Start connection in a separate thread
-            Task.Run(() => ConnectToServer());
+            // Task.Run(() => ConnectToServer());
         }
 
         private void OnDestroy()
@@ -673,9 +673,9 @@ namespace CLOVR.IPCClient
 
         private void ApplyAction(float[] action)
         {
-            if (action == null || action.Length == 0 || deviceController == null)
+            if (action == null || action.Length == 0 || deviceController == null || deviceController.IsConnectedToDriver() == false)
             {
-                Debug.LogWarning("Cannot apply action: Invalid action data or missing device controller");
+                Debug.LogWarning("Cannot apply action: Invalid action data or missing device controller or not connected to driver");
                 return;
             }
 

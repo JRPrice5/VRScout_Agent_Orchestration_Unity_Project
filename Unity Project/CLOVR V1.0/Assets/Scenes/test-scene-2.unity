@@ -652,7 +652,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 990495812}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8bb48292e662add4498617fc55ba193b, type: 3}
   m_Name: 
@@ -707,7 +707,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 990495812}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6c20945ae8e93f74cb7743f64166ebc9, type: 3}
   m_Name: 
@@ -844,6 +844,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1859578385}
   - component: {fileID: 1859578386}
+  - component: {fileID: 1859578387}
   m_Layer: 0
   m_Name: VDeviceController
   m_TagString: Untagged
@@ -889,3 +890,29 @@ MonoBehaviour:
   enableAutomaticUpdates: 1
   triggerClickKey: 32
   switchControllerKey: 9
+--- !u!114 &1859578387
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859578383}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ddc870f66eae6e54ca98f37193231c05, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  serverIP: 127.0.0.1
+  serverPort: 5556
+  connectionRetryInterval: 5
+  imageWidth: 512
+  imageHeight: 512
+  enableTextureCompression: 1
+  useAsyncGPUReadback: 1
+  targetFrameRate: 30
+  updateInterval: 0.033
+  maxUpdatesBetweenSends: 3
+  deviceController: {fileID: 1859578386}
+  headTransform: {fileID: 0}
+  leftControllerTransform: {fileID: 0}
+  rightControllerTransform: {fileID: 0}
