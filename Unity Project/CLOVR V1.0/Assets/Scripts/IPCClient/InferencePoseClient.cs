@@ -73,14 +73,45 @@ namespace CLOVR.IPCClient
         public bool IsConnected => isConnected;
         public int CurrentTimestep => clientTimestep;
         public int QueuedActions => actionQueue.Count;
+        
+        // Controller input values (stored from received actions)
+        private float leftIndexTrigger = 0f;
+        private float rightIndexTrigger = 0f;
+        private float leftHandTrigger = 0f;
+        private float rightHandTrigger = 0f;
+        private float leftThumbstickX = 0f;
+        private float leftThumbstickY = 0f;
+        private float rightThumbstickX = 0f;
+        private float rightThumbstickY = 0f;
 
         private void Start()
         {
-            // Get OpenVR system reference
-            _vrSystem = OpenVR.System;
-            if (_vrSystem == null)
+            // Initialize OpenVR
+            if (!OpenVR.IsRuntimeInstalled())
             {
-                Debug.LogError("[InferencePoseClient] OpenVR system not available!");
+                Debug.LogError("[InferencePoseClient] SteamVR runtime not installed!");
+                return;
+            }
+
+            // Initialize OpenVR with appropriate application type
+            EVRInitError initError = EVRInitError.None;
+            _vrSystem = OpenVR.Init(ref initError, EVRApplicationType.VRApplication_Other);
+            
+            if (initError != EVRInitError.None)
+            {
+                string errorMsg = OpenVR.GetStringForHmdError(initError);
+                Debug.LogError($"[InferencePoseClient] Failed to initialize OpenVR: {errorMsg} ({initError})");
+                _vrSystem = null;
+                return;
+            }
+            else if (_vrSystem == null)
+            {
+                Debug.LogError("[InferencePoseClient] OpenVR system not available after initialization!");
+                return;
+            }
+            else
+            {
+                Debug.Log("[InferencePoseClient] OpenVR initialized successfully");
             }
 
             if (deviceController == null || deviceController.IsConnectedToDriver() == false)
@@ -102,6 +133,14 @@ namespace CLOVR.IPCClient
             // Clean up resources
             shouldReconnect = false;
             DisconnectFromServer();
+            
+            // Shutdown OpenVR if we initialized it
+            if (_vrSystem != null)
+            {
+                Debug.Log("[InferencePoseClient] Shutting down OpenVR");
+                OpenVR.Shutdown();
+                _vrSystem = null;
+            }
         }
 
         private void Update()
@@ -402,6 +441,7 @@ namespace CLOVR.IPCClient
         private float[] GetCurrentQPos()
         {
             // Create array to hold all state variables
+            // This should match the format used during training
             List<float> qpos = new List<float>();
             
             // Add head position
@@ -436,6 +476,25 @@ namespace CLOVR.IPCClient
             qpos.Add(rightControllerTransform.rotation.y);
             qpos.Add(rightControllerTransform.rotation.z);
             qpos.Add(rightControllerTransform.rotation.w);
+            
+            // Add XR Origin position - defaulting to 0f as we don't have Origin data
+            qpos.Add(0f);
+            qpos.Add(0f);
+            qpos.Add(0f);
+            
+            // Use stored controller input values from previously received actions
+            
+            // Add trigger values
+            qpos.Add(leftIndexTrigger);
+            qpos.Add(rightIndexTrigger);
+            qpos.Add(leftHandTrigger);
+            qpos.Add(rightHandTrigger);
+            
+            // Add thumbstick values
+            qpos.Add(leftThumbstickX);
+            qpos.Add(leftThumbstickY);
+            qpos.Add(rightThumbstickX);
+            qpos.Add(rightThumbstickY);
             
             return qpos.ToArray();
         }
@@ -671,6 +730,22 @@ namespace CLOVR.IPCClient
             }
         }
 
+        /// <summary>
+        /// Stores controller input values received from actions for use in GetCurrentQPos
+        /// </summary>
+        private void StoreControllerInputValues(float leftIndex, float rightIndex, float leftHand, float rightHand, 
+                                             float leftThumbX, float leftThumbY, float rightThumbX, float rightThumbY)
+        {
+            leftIndexTrigger = leftIndex;
+            rightIndexTrigger = rightIndex;
+            leftHandTrigger = leftHand;
+            rightHandTrigger = rightHand;
+            leftThumbstickX = leftThumbX;
+            leftThumbstickY = leftThumbY;
+            rightThumbstickX = rightThumbX;
+            rightThumbstickY = rightThumbY;
+        }
+        
         private void ApplyAction(float[] action)
         {
             if (action == null || action.Length == 0 || deviceController == null || deviceController.IsConnectedToDriver() == false)
@@ -686,6 +761,14 @@ namespace CLOVR.IPCClient
                 
                 int index = 0;
                 
+                // Action format from Python:
+                // [0-2]: Head position delta, [3-6]: Head rotation delta (quaternion),
+                // [7-9]: Left controller position delta, [10-13]: Left controller rotation delta,
+                // [14-16]: Right controller position delta, [17-20]: Right controller rotation delta,
+                // [21-23]: XR Origin position delta,
+                // [24]: Left index trigger, [25]: Right index trigger, [26]: Left hand trigger, [27]: Right hand trigger,
+                // [28-29]: Left thumbstick XY, [30-31]: Right thumbstick XY
+                
                 // Parse HMD position and rotation
                 frame.hmdPosition = new Vector3(action[index++], action[index++], action[index++]);
                 frame.hmdRotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
@@ -698,22 +781,33 @@ namespace CLOVR.IPCClient
                 frame.rightControllerPosition = new Vector3(action[index++], action[index++], action[index++]);
                 frame.rightControllerRotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
                 
-                // Parse button states if available
-                if (index + 3 < action.Length)
+                // Skip XR Origin position delta (3 values)
+                index += 3;
+                
+                // Store controller input values for use in GetCurrentQPos
+                if (index + 7 < action.Length)
                 {
-                    // Left controller buttons
-                    float leftTrigger = action[index++];
-                    float leftGrip = action[index++];
+                    // Left and right trigger values
+                    float leftIndexTrigger = action[index++];
+                    float rightIndexTrigger = action[index++];
+                    float leftHandTrigger = action[index++];
+                    float rightHandTrigger = action[index++];
                     
-                    // Right controller buttons
-                    float rightTrigger = action[index++];
-                    float rightGrip = action[index++];
+                    // Thumbstick values
+                    float leftThumbstickX = action[index++];
+                    float leftThumbstickY = action[index++];
+                    float rightThumbstickX = action[index++];
+                    float rightThumbstickY = action[index++];
+                    
+                    // Store these values for use in GetCurrentQPos
+                    StoreControllerInputValues(leftIndexTrigger, rightIndexTrigger, leftHandTrigger, rightHandTrigger,
+                                              leftThumbstickX, leftThumbstickY, rightThumbstickX, rightThumbstickY);
                     
                     // Set button states (true if value > 0.5)
-                    frame.leftTriggerState = leftTrigger > 0.5f;
-                    frame.leftGripState = leftGrip > 0.5f;
-                    frame.rightTriggerState = rightTrigger > 0.5f;
-                    frame.rightGripState = rightGrip > 0.5f;
+                    frame.leftTriggerState = leftIndexTrigger > 0.5f;
+                    frame.leftGripState = leftHandTrigger > 0.5f;
+                    frame.rightTriggerState = rightIndexTrigger > 0.5f;
+                    frame.rightGripState = rightHandTrigger > 0.5f;
                 }
                 
                 // Apply the pose to OpenVR devices
