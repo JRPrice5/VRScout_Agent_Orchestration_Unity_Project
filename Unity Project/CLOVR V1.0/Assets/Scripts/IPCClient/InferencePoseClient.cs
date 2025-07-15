@@ -7,6 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using System.IO;
+using Valve.VR;
+using UnityEngine.Rendering;
 
 namespace CLOVR.IPCClient
 {
@@ -21,14 +23,18 @@ namespace CLOVR.IPCClient
         [SerializeField] private int serverPort = 5556;
         [SerializeField] private float connectionRetryInterval = 5.0f;
 
-        [Header("Camera Settings")]
-        [SerializeField] private Camera leftEyeCamera;
+        [Header("Eye Texture Settings")]
         [Tooltip("Desired frame width in pixels.")]
         [SerializeField] private int imageWidth = 224;
         [Tooltip("Desired frame height in pixels.")]
         [SerializeField] private int imageHeight = 224;
         [Tooltip("Enable texture compression to reduce network traffic")]
         [SerializeField] private bool enableTextureCompression = true;
+        [Tooltip("Use AsyncGPUReadback for more efficient texture capture")]
+        [SerializeField] private bool useAsyncGPUReadback = true;
+
+        // OpenVR system reference
+        private CVRSystem _vrSystem;
 
         [Header("Update Frequency Settings")]
         [SerializeField] [Range(1, 120)] private int targetFrameRate = 30;
@@ -70,10 +76,11 @@ namespace CLOVR.IPCClient
 
         private void Start()
         {
-            // Validate required components
-            if (leftEyeCamera == null)
+            // Get OpenVR system reference
+            _vrSystem = OpenVR.System;
+            if (_vrSystem == null)
             {
-                Debug.LogError("[InferencePoseClient] Left eye camera not assigned!");
+                Debug.LogError("[InferencePoseClient] OpenVR system not available!");
             }
 
             if (deviceController == null)
@@ -435,75 +442,233 @@ namespace CLOVR.IPCClient
 
         private string CaptureAndEncodeImage()
         {
-            if (leftEyeCamera == null)
+            if (_vrSystem == null)
             {
-                Debug.LogError("Left eye camera not assigned!");
+                Debug.LogError("[InferencePoseClient] OpenVR system not available!");
                 return "";
             }
 
-            // Create a render texture with the desired dimensions
-            RenderTexture renderTexture = new RenderTexture(imageWidth, imageHeight, 24);
-            
-            // Store the camera's current target texture
-            RenderTexture currentRT = leftEyeCamera.targetTexture;
-            
-            // Set the camera to render to our texture
-            leftEyeCamera.targetTexture = renderTexture;
-            
-            // Render the camera view to the render texture
-            leftEyeCamera.Render();
-            
-            // Create a new texture to read the pixels into
-            Texture2D texture = new Texture2D(imageWidth, imageHeight, TextureFormat.RGBA32, false);
-            
-            // Store the active render texture
-            RenderTexture prevRT = RenderTexture.active;
-            
-            // Set the render texture as active
-            RenderTexture.active = renderTexture;
-            
-            // Read the pixels from the render texture to the texture
-            texture.ReadPixels(new Rect(0, 0, imageWidth, imageHeight), 0, 0);
-            texture.Apply();
-            
-            // Apply compression if enabled
-            if (enableTextureCompression)
+            try
             {
-                // Create a temporary RenderTexture for resizing
-                RenderTexture rt = RenderTexture.GetTemporary(imageWidth, imageHeight);
-                RenderTexture.active = rt;
+                // Get the left eye texture directly from OpenVR
+                Texture2D eyeTexture = CollectTextureFromEye(EVREye.Eye_Left);
                 
-                // Copy and resize the original texture to the RenderTexture
-                Graphics.Blit(texture, rt);
+                if (eyeTexture == null)
+                {
+                    Debug.LogError("[InferencePoseClient] Failed to collect left eye texture!");
+                    return "";
+                }
                 
-                // Read the resized texture back
-                Texture2D compressedTexture = new Texture2D(imageWidth, imageHeight, TextureFormat.RGBA32, false);
-                compressedTexture.ReadPixels(new Rect(0, 0, imageWidth, imageHeight), 0, 0);
-                compressedTexture.Apply();
+                // Process the texture (compress if needed) and encode it
+                if (useAsyncGPUReadback && SystemInfo.supportsAsyncGPUReadback)
+                {
+                    // Use AsyncGPUReadback for more efficient texture processing
+                    // For synchronous operation in this method, we'll use a simple approach
+                    // that mimics the async pattern but blocks until complete
+                    byte[] encodedBytes = ProcessTextureWithGPUReadback(eyeTexture);
+                    if (encodedBytes != null && encodedBytes.Length > 0)
+                    {
+                        Destroy(eyeTexture);
+                        return Convert.ToBase64String(encodedBytes);
+                    }
+                }
+                
+                // Fallback to direct texture processing
+                byte[] bytes = ProcessTextureDirectly(eyeTexture);
+                Destroy(eyeTexture);
+                
+                if (bytes != null && bytes.Length > 0)
+                {
+                    return Convert.ToBase64String(bytes);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[InferencePoseClient] Error capturing eye texture: {e.Message}");
+            }
+            
+            return "";
+        }
+        
+        /// <summary>
+        /// Collects the texture from the specified eye using OpenVR
+        /// </summary>
+        private Texture2D CollectTextureFromEye(EVREye eye)
+        {
+            var tex = new Texture2D(2, 2);
+            var nativeTex = System.IntPtr.Zero;
+            var status = OpenVR.Compositor.GetMirrorTextureD3D11(eye, tex.GetNativeTexturePtr(), ref nativeTex);
+            
+            if (status == EVRCompositorError.None)
+            {
+                try
+                {
+                    uint width = 0, height = 0;
+                    OpenVR.System.GetRecommendedRenderTargetSize(ref width, ref height);
+                    tex = Texture2D.CreateExternalTexture((int)width, (int)height, TextureFormat.RGBA32, true, true, nativeTex);
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError($"[InferencePoseClient] Error creating external texture: {e.Message}");
+                    return null;
+                }
+            }
+            else
+            {
+                Debug.LogError($"[InferencePoseClient] Error collecting eye texture: {status}");
+                return null;
+            }
+            
+            return tex;
+        }
+        
+        /// <summary>
+        /// Process texture using AsyncGPUReadback for efficient texture processing
+        /// This is a synchronous wrapper around the async operation
+        /// </summary>
+        private byte[] ProcessTextureWithGPUReadback(Texture2D texIn)
+        {
+            // Create a render texture as source for the readback
+            var source = RenderTexture.GetTemporary(texIn.width, texIn.height, 0, RenderTextureFormat.Default, RenderTextureReadWrite.Linear);
+            source.Create();
+            Graphics.Blit(texIn, source);
+            
+            // Create a completion source to wait for the async operation
+            var completionSource = new TaskCompletionSource<byte[]>();
+            bool hasError = false;
+            
+            // Request the readback
+            AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, 
+                (AsyncGPUReadbackRequest request) => {
+                    if (request.hasError)
+                    {
+                        Debug.LogError("[InferencePoseClient] GPU readback error");
+                        completionSource.SetResult(null);
+                        hasError = true;
+                        return;
+                    }
+                    
+                    try
+                    {
+                        // Create texture from request data
+                        Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
+                        
+                        // Copy the data
+                        for (var i = 0; i < request.layerCount; i++)
+                            originalTexture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
+                        
+                        originalTexture.Apply();
+                        
+                        // Apply compression if enabled
+                        Texture2D finalTexture = originalTexture;
+                        if (enableTextureCompression && imageWidth > 0 && imageHeight > 0)
+                        {
+                            // Create a new texture with the compressed dimensions
+                            Texture2D compressedTexture = new Texture2D(imageWidth, imageHeight, TextureFormat.RGBA32, false);
+                            
+                            // Create a temporary RenderTexture for resizing
+                            RenderTexture rt = RenderTexture.GetTemporary(imageWidth, imageHeight);
+                            RenderTexture.active = rt;
+                            
+                            // Copy and resize the original texture to the RenderTexture
+                            Graphics.Blit(originalTexture, rt);
+                            
+                            // Read the resized texture back
+                            compressedTexture.ReadPixels(new Rect(0, 0, imageWidth, imageHeight), 0, 0);
+                            compressedTexture.Apply();
+                            
+                            // Clean up
+                            RenderTexture.active = null;
+                            RenderTexture.ReleaseTemporary(rt);
+                            Destroy(originalTexture);
+                            
+                            finalTexture = compressedTexture;
+                            Debug.Log($"[InferencePoseClient] Left eye texture compressed from {request.width}x{request.height} to {imageWidth}x{imageHeight}");
+                        }
+                        
+                        // Encode the texture
+                        byte[] bytesOut = finalTexture.EncodeToPNG();
+                        Destroy(finalTexture);
+                        
+                        completionSource.SetResult(bytesOut);
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
+                        completionSource.SetResult(null);
+                    }
+                });
+            
+            // Wait for the async operation to complete (blocking)
+            // In a real async implementation, we would return a Task<string> instead
+            source.Release();
+            
+            // Wait for completion with a timeout
+            if (!completionSource.Task.Wait(1000) || hasError)
+            {
+                Debug.LogWarning("[InferencePoseClient] GPU readback timed out or had an error");
+                return null;
+            }
+            
+            return completionSource.Task.Result;
+        }
+        
+        /// <summary>
+        /// Process texture directly without AsyncGPUReadback
+        /// </summary>
+        private byte[] ProcessTextureDirectly(Texture2D texIn)
+        {
+            try
+            {
+                // Create a render texture for processing
+                RenderTexture renderTexture = new RenderTexture(texIn.width, texIn.height, 24);
+                RenderTexture.active = renderTexture;
+                Graphics.Blit(texIn, renderTexture);
+                
+                // Create a texture to read into
+                Texture2D texture = new Texture2D(renderTexture.width, renderTexture.height, TextureFormat.RGBA32, false);
+                texture.ReadPixels(new Rect(0, 0, renderTexture.width, renderTexture.height), 0, 0);
+                texture.Apply();
+                
+                // Apply compression if enabled
+                if (enableTextureCompression && imageWidth > 0 && imageHeight > 0)
+                {
+                    // Create a temporary RenderTexture for resizing
+                    RenderTexture rt = RenderTexture.GetTemporary(imageWidth, imageHeight);
+                    RenderTexture.active = rt;
+                    
+                    // Copy and resize the original texture to the RenderTexture
+                    Graphics.Blit(texture, rt);
+                    
+                    // Read the resized texture back
+                    Texture2D compressedTexture = new Texture2D(imageWidth, imageHeight, TextureFormat.RGBA32, false);
+                    compressedTexture.ReadPixels(new Rect(0, 0, imageWidth, imageHeight), 0, 0);
+                    compressedTexture.Apply();
+                    
+                    // Clean up
+                    RenderTexture.active = null;
+                    RenderTexture.ReleaseTemporary(rt);
+                    Destroy(texture);
+                    
+                    texture = compressedTexture;
+                    Debug.Log($"[InferencePoseClient] Left eye texture compressed from {texIn.width}x{texIn.height} to {imageWidth}x{imageHeight}");
+                }
+                
+                // Encode the texture
+                byte[] bytes = texture.EncodeToPNG();
                 
                 // Clean up
                 RenderTexture.active = null;
-                RenderTexture.ReleaseTemporary(rt);
                 Destroy(texture);
+                Destroy(renderTexture);
                 
-                texture = compressedTexture;
+                return bytes;
             }
-            
-            // Encode the texture to a PNG or JPG
-            byte[] bytes = texture.EncodeToPNG();
-            
-            // Restore the camera's target texture
-            leftEyeCamera.targetTexture = currentRT;
-            
-            // Restore the active render texture
-            RenderTexture.active = prevRT;
-            
-            // Clean up
-            Destroy(texture);
-            Destroy(renderTexture);
-            
-            // Convert to base64 for JSON transmission
-            return Convert.ToBase64String(bytes);
+            catch (Exception e)
+            {
+                Debug.LogError($"[InferencePoseClient] Error in direct texture processing: {e.Message}");
+                return null;
+            }
         }
 
         private void ApplyAction(float[] action)
