@@ -429,22 +429,81 @@ public class OpenVRDeviceController : MonoBehaviour
             LogDebug($"Switched to {(isLeftControllerTarget ? "LEFT" : "RIGHT")} controller");
         }
         
-        // Toggle button states on key down events (not continuous press)
+        // Set button states on KeyDown and reset on KeyUp
         if (isLeftControllerTarget)
         {
-            // Toggle trigger click
+            // Handle trigger click
             if (Input.GetKeyDown(triggerClickKey))
             {
-                leftTriggerClick = !leftTriggerClick;
-                LogDebug($"LEFT trigger click toggled to: {leftTriggerClick}");
+                leftTriggerClick = true;
+                LogDebug($"LEFT trigger click set to: {leftTriggerClick}");
+            }
+            else if (Input.GetKeyUp(triggerClickKey))
+            {
+                leftTriggerClick = false;
+                LogDebug($"LEFT trigger click reset to: {leftTriggerClick}");
             }
             
-            // Toggle other button states
-            if (Input.GetKeyDown(KeyCode.T)) { leftATouch = !leftATouch; LogDebug($"LEFT A touch toggled to: {leftATouch}"); }
-            if (Input.GetKeyDown(KeyCode.C)) { leftAClick = !leftAClick; LogDebug($"LEFT A click toggled to: {leftAClick}"); }
-            if (Input.GetKeyDown(KeyCode.G)) { leftGripClick = !leftGripClick; LogDebug($"LEFT grip click toggled to: {leftGripClick}"); }
-            if (Input.GetKeyDown(KeyCode.S)) { leftSystemClick = !leftSystemClick; LogDebug($"LEFT system click toggled to: {leftSystemClick}"); }
-            if (Input.GetKeyDown(KeyCode.M)) { leftMenuClick = !leftMenuClick; LogDebug($"LEFT menu click toggled to: {leftMenuClick}"); }
+            // Handle other button states
+            // A Touch
+            if (Input.GetKeyDown(KeyCode.T)) 
+            { 
+                leftATouch = true; 
+                LogDebug($"LEFT A touch set to: {leftATouch}"); 
+            }
+            else if (Input.GetKeyUp(KeyCode.T)) 
+            { 
+                leftATouch = false; 
+                LogDebug($"LEFT A touch reset to: {leftATouch}"); 
+            }
+            
+            // A Click
+            if (Input.GetKeyDown(KeyCode.C)) 
+            { 
+                leftAClick = true; 
+                LogDebug($"LEFT A click set to: {leftAClick}"); 
+            }
+            else if (Input.GetKeyUp(KeyCode.C)) 
+            { 
+                leftAClick = false; 
+                LogDebug($"LEFT A click reset to: {leftAClick}"); 
+            }
+            
+            // Grip Click
+            if (Input.GetKeyDown(KeyCode.G)) 
+            { 
+                leftGripClick = true; 
+                LogDebug($"LEFT grip click set to: {leftGripClick}"); 
+            }
+            else if (Input.GetKeyUp(KeyCode.G)) 
+            { 
+                leftGripClick = false; 
+                LogDebug($"LEFT grip click reset to: {leftGripClick}"); 
+            }
+            
+            // System Click
+            if (Input.GetKeyDown(KeyCode.S)) 
+            { 
+                leftSystemClick = true; 
+                LogDebug($"LEFT system click set to: {leftSystemClick}"); 
+            }
+            else if (Input.GetKeyUp(KeyCode.S)) 
+            { 
+                leftSystemClick = false; 
+                LogDebug($"LEFT system click reset to: {leftSystemClick}"); 
+            }
+            
+            // Menu Click
+            if (Input.GetKeyDown(KeyCode.M)) 
+            { 
+                leftMenuClick = true; 
+                LogDebug($"LEFT menu click set to: {leftMenuClick}"); 
+            }
+            else if (Input.GetKeyUp(KeyCode.M)) 
+            { 
+                leftMenuClick = false; 
+                LogDebug($"LEFT menu click reset to: {leftMenuClick}"); 
+            }
             
             // Check if left controller button states have changed from what was previously sent
             bool leftChanged = (leftTriggerClick != prevLeftTriggerClick) ||
@@ -478,19 +537,78 @@ public class OpenVRDeviceController : MonoBehaviour
         }
         else // Right controller is targeted
         {
-            // Toggle trigger click
+            // Handle trigger click
             if (Input.GetKeyDown(triggerClickKey))
             {
-                rightTriggerClick = !rightTriggerClick;
-                LogDebug($"RIGHT trigger click toggled to: {rightTriggerClick}");
+                rightTriggerClick = true;
+                LogDebug($"RIGHT trigger click set to: {rightTriggerClick}");
+            }
+            else if (Input.GetKeyUp(triggerClickKey))
+            {
+                rightTriggerClick = false;
+                LogDebug($"RIGHT trigger click reset to: {rightTriggerClick}");
             }
             
-            // Toggle other button states
-            if (Input.GetKeyDown(KeyCode.T)) { rightATouch = !rightATouch; LogDebug($"RIGHT A touch toggled to: {rightATouch}"); }
-            if (Input.GetKeyDown(KeyCode.C)) { rightAClick = !rightAClick; LogDebug($"RIGHT A click toggled to: {rightAClick}"); }
-            if (Input.GetKeyDown(KeyCode.G)) { rightGripClick = !rightGripClick; LogDebug($"RIGHT grip click toggled to: {rightGripClick}"); }
-            if (Input.GetKeyDown(KeyCode.S)) { rightSystemClick = !rightSystemClick; LogDebug($"RIGHT system click toggled to: {rightSystemClick}"); }
-            if (Input.GetKeyDown(KeyCode.M)) { rightMenuClick = !rightMenuClick; LogDebug($"RIGHT menu click toggled to: {rightMenuClick}"); }
+            // Handle other button states
+            // A Touch
+            if (Input.GetKeyDown(KeyCode.T)) 
+            { 
+                rightATouch = true; 
+                LogDebug($"RIGHT A touch set to: {rightATouch}"); 
+            }
+            else if (Input.GetKeyUp(KeyCode.T)) 
+            { 
+                rightATouch = false; 
+                LogDebug($"RIGHT A touch reset to: {rightATouch}"); 
+            }
+            
+            // A Click
+            if (Input.GetKeyDown(KeyCode.C)) 
+            { 
+                rightAClick = true; 
+                LogDebug($"RIGHT A click set to: {rightAClick}"); 
+            }
+            else if (Input.GetKeyUp(KeyCode.C)) 
+            { 
+                rightAClick = false; 
+                LogDebug($"RIGHT A click reset to: {rightAClick}"); 
+            }
+            
+            // Grip Click
+            if (Input.GetKeyDown(KeyCode.G)) 
+            { 
+                rightGripClick = true; 
+                LogDebug($"RIGHT grip click set to: {rightGripClick}"); 
+            }
+            else if (Input.GetKeyUp(KeyCode.G)) 
+            { 
+                rightGripClick = false; 
+                LogDebug($"RIGHT grip click reset to: {rightGripClick}"); 
+            }
+            
+            // System Click
+            if (Input.GetKeyDown(KeyCode.S)) 
+            { 
+                rightSystemClick = true; 
+                LogDebug($"RIGHT system click set to: {rightSystemClick}"); 
+            }
+            else if (Input.GetKeyUp(KeyCode.S)) 
+            { 
+                rightSystemClick = false; 
+                LogDebug($"RIGHT system click reset to: {rightSystemClick}"); 
+            }
+            
+            // Menu Click
+            if (Input.GetKeyDown(KeyCode.M)) 
+            { 
+                rightMenuClick = true; 
+                LogDebug($"RIGHT menu click set to: {rightMenuClick}"); 
+            }
+            else if (Input.GetKeyUp(KeyCode.M)) 
+            { 
+                rightMenuClick = false; 
+                LogDebug($"RIGHT menu click reset to: {rightMenuClick}"); 
+            }
             
             // Check if right controller button states have changed
             bool rightChanged = (rightTriggerClick != prevRightTriggerClick) ||
