@@ -1,0 +1,64 @@
+#pragma kernel FlipVertical
+#pragma kernel FlipAndResize
+
+Texture2D<float4> InputTexture;
+RWTexture2D<float4> OutputTexture;
+uint InputWidth;
+uint InputHeight;
+uint OutputWidth;
+uint OutputHeight;
+
+// Simple vertical flip
+[numthreads(8, 8, 1)]
+void FlipVertical(uint3 id : SV_DispatchThreadID)
+{
+    // Skip if outside texture bounds
+    if (id.x >= InputWidth || id.y >= InputHeight)
+        return;
+    
+    // Calculate the y-coordinate for the flipped pixel
+    uint flippedY = InputHeight - 1 - id.y;
+    
+    // Read from input and write to output with flipped y-coordinate
+    OutputTexture[uint2(id.x, id.y)] = InputTexture[uint2(id.x, flippedY)];
+}
+
+// Combined flip and resize operation
+[numthreads(8, 8, 1)]
+void FlipAndResize(uint3 id : SV_DispatchThreadID)
+{
+    // Skip if outside output texture bounds
+    if (id.x >= OutputWidth || id.y >= OutputHeight)
+        return;
+    
+    // Calculate normalized coordinates (0-1) for the current output pixel
+    float2 uv = float2((float)id.x / (OutputWidth - 1), (float)id.y / (OutputHeight - 1));
+    
+    // Calculate the corresponding position in the input texture
+    float2 inputPos = uv * float2(InputWidth - 1, InputHeight - 1);
+    
+    // Get integer and fractional parts for bilinear interpolation
+    uint2 inputPixel = uint2(inputPos);
+    float2 frac = inputPos - inputPixel;
+    
+    // Ensure we don't go out of bounds
+    uint2 inputPixelPlusOne = min(inputPixel + uint2(1, 1), uint2(InputWidth - 1, InputHeight - 1));
+    
+    // Flip vertically - invert Y coordinate
+    inputPixel.y = InputHeight - 1 - inputPixel.y;
+    inputPixelPlusOne.y = InputHeight - 1 - inputPixelPlusOne.y;
+    
+    // Sample the four nearest pixels
+    float4 c00 = InputTexture[uint2(inputPixel.x, inputPixel.y)];
+    float4 c10 = InputTexture[uint2(inputPixelPlusOne.x, inputPixel.y)];
+    float4 c01 = InputTexture[uint2(inputPixel.x, inputPixelPlusOne.y)];
+    float4 c11 = InputTexture[uint2(inputPixelPlusOne.x, inputPixelPlusOne.y)];
+    
+    // Bilinear interpolation
+    float4 bottomColor = lerp(c00, c10, frac.x);
+    float4 topColor = lerp(c01, c11, frac.x);
+    float4 finalColor = lerp(bottomColor, topColor, frac.y);
+    
+    // Write the result
+    OutputTexture[id.xy] = finalColor;
+}

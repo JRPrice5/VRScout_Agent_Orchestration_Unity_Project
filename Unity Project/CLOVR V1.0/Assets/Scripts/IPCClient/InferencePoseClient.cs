@@ -23,6 +23,9 @@ namespace CLOVR.IPCClient
         [SerializeField] private int serverPort = 5556;
         [SerializeField] private float connectionRetryInterval = 5.0f;
 
+        [Header("Texture Processing")]
+        public ComputeShader flipTextureShader;
+
         [Header("Eye Texture Settings")]
         [Tooltip("Desired frame width in pixels.")]
         [SerializeField] private int imageWidth = 224;
@@ -85,6 +88,15 @@ namespace CLOVR.IPCClient
         private float leftThumbstickY = 0f;
         private float rightThumbstickX = 0f;
         private float rightThumbstickY = 0f;
+        
+        // Texture reuse pool
+        private RenderTexture sourceRenderTexturePool;
+        private RenderTexture outputRenderTexturePool;
+        private Texture2D resultTexturePool;
+        private int lastTextureWidth = 0;
+        private int lastTextureHeight = 0;
+        private int lastOutputWidth = 0;
+        private int lastOutputHeight = 0;
 
         private void Start()
         {
@@ -142,6 +154,35 @@ namespace CLOVR.IPCClient
                 Debug.Log("[InferencePoseClient] Shutting down OpenVR");
                 OpenVR.Shutdown();
                 _vrSystem = null;
+            }
+            
+            // Clean up texture pool resources
+            CleanupTexturePool();
+        }
+
+        /// <summary>
+        /// Clean up all texture resources in the pool
+        /// </summary>
+        private void CleanupTexturePool()
+        {
+            if (sourceRenderTexturePool != null)
+            {
+                sourceRenderTexturePool.Release();
+                Destroy(sourceRenderTexturePool);
+                sourceRenderTexturePool = null;
+            }
+            
+            if (outputRenderTexturePool != null)
+            {
+                outputRenderTexturePool.Release();
+                Destroy(outputRenderTexturePool);
+                outputRenderTexturePool = null;
+            }
+            
+            if (resultTexturePool != null)
+            {
+                Destroy(resultTexturePool);
+                resultTexturePool = null;
             }
         }
 
@@ -779,61 +820,144 @@ namespace CLOVR.IPCClient
         }
         
         /// <summary>
+        /// Gets or creates a RenderTexture from the pool with the specified dimensions
+        /// </summary>
+        private RenderTexture GetSourceRenderTexture(int width, int height)
+        {
+            // Check if we need to create or recreate the texture
+            if (sourceRenderTexturePool == null || lastTextureWidth != width || lastTextureHeight != height)
+            {
+                // Clean up existing texture if it exists
+                if (sourceRenderTexturePool != null)
+                {
+                    sourceRenderTexturePool.Release();
+                    Destroy(sourceRenderTexturePool);
+                }
+                
+                // Create a new texture with the required dimensions
+                // Using ARGB32 format consistently throughout the pipeline
+                // ARGB32 in RenderTexture corresponds to RGBA32 in Texture2D
+                sourceRenderTexturePool = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                sourceRenderTexturePool.enableRandomWrite = true;
+                sourceRenderTexturePool.Create();
+                
+                // Update the last dimensions
+                lastTextureWidth = width;
+                lastTextureHeight = height;
+            }
+            
+            return sourceRenderTexturePool;
+        }
+
+        /// <summary>
+        /// Gets or creates an output RenderTexture from the pool with the specified dimensions
+        /// </summary>
+        private RenderTexture GetOutputRenderTexture(int width, int height)
+        {
+            // Check if we need to create or recreate the texture
+            if (outputRenderTexturePool == null || lastOutputWidth != width || lastOutputHeight != height)
+            {
+                // Clean up existing texture if it exists
+                if (outputRenderTexturePool != null)
+                {
+                    outputRenderTexturePool.Release();
+                    Destroy(outputRenderTexturePool);
+                }
+                
+                // Create a new texture with the required dimensions
+                // Using ARGB32 format consistently throughout the pipeline
+                // ARGB32 in RenderTexture corresponds to RGBA32 in Texture2D
+                outputRenderTexturePool = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                outputRenderTexturePool.enableRandomWrite = true;
+                outputRenderTexturePool.Create();
+                
+                // Update the last dimensions
+                lastOutputWidth = width;
+                lastOutputHeight = height;
+            }
+            
+            return outputRenderTexturePool;
+        }
+
+        /// <summary>
+        /// Gets or creates a result Texture2D from the pool with the specified dimensions
+        /// </summary>
+        private Texture2D GetResultTexture(int width, int height)
+        {
+            // Check if we need to create or recreate the texture
+            if (resultTexturePool == null || resultTexturePool.width != width || resultTexturePool.height != height)
+            {
+                // Clean up existing texture if it exists
+                if (resultTexturePool != null)
+                {
+                    Destroy(resultTexturePool);
+                }
+                
+                // Create a new texture with the required dimensions
+                // Using RGB24 for the final output to match server expectations (3 channels)
+                // This ensures the raw data will be in the correct format for the server
+                resultTexturePool = new Texture2D(width, height, TextureFormat.RGB24, false);
+            }
+            
+            return resultTexturePool;
+        }
+
+        /// <summary>
         /// Process texture using AsyncGPUReadback for efficient texture processing
-        /// This is an asynchronous implementation using coroutines
+        /// This is a fully asynchronous implementation using coroutines with no blocking wait
+        /// Optimized to reuse textures and minimize CPU-GPU transfers
         /// </summary>
         private IEnumerator ProcessTextureWithGPUReadbackAsync(Texture2D texIn, Action<byte[]> onComplete)
         {
-            // Create a render texture as source for the readback
-            RenderTexture source = null;
-            AsyncGPUReadbackRequest req = default;
-            bool requestInitiated = false;
-            
             try
             {
-                source = RenderTexture.GetTemporary(texIn.width, texIn.height, 0, RenderTextureFormat.Default, RenderTextureReadWrite.Linear);
-                source.Create();
+                // Get or create a render texture from the pool
+                RenderTexture source = GetSourceRenderTexture(texIn.width, texIn.height);
+                
+                // Blit the input texture to the source render texture
                 Graphics.Blit(texIn, source);
                 
-                // Request the readback
-                req = AsyncGPUReadback.Request(source, 0, 0, texIn.width, 0, texIn.height, 0, source.volumeDepth, 
-                    (AsyncGPUReadbackRequest request) => OnCompleteReadback(request, texIn.width, texIn.height, onComplete));
-                requestInitiated = true;
+                // Calculate output dimensions based on compression settings
+                int finalWidth = texIn.width;
+                int finalHeight = texIn.height;
+                bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
+                
+                if (needsResize)
+                {
+                    finalWidth = imageWidth;
+                    finalHeight = imageHeight;
+                }
+                
+                // Request the readback directly from the source texture
+                // Pass the dimensions to the callback
+                AsyncGPUReadback.Request(source, 0, (AsyncGPUReadbackRequest request) => 
+                {
+                    try
+                    {
+                        OnCompleteReadbackOptimized(request, texIn.width, texIn.height, finalWidth, finalHeight, onComplete);
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogError($"[InferencePoseClient] Error in GPU readback callback: {e.Message}");
+                        onComplete?.Invoke(null);
+                    }
+                });
             }
             catch (Exception e)
             {
                 Debug.LogError($"[InferencePoseClient] Error in GPU readback: {e.Message}");
                 onComplete?.Invoke(null);
-                
-                // Early cleanup if exception occurs during setup
-                if (source != null)
-                {
-                    source.Release();
-                }
-                yield break; // Exit the coroutine
             }
             
-            // Wait for the request to complete without blocking the main thread
-            // This is outside the try block so we can use yield
-            if (requestInitiated)
-            {
-                while (!req.done)
-                {
-                    yield return new WaitForEndOfFrame();
-                }
-            }
-            
-            // Cleanup after waiting
-            if (source != null)
-            {
-                source.Release();
-            }
+            // No need to wait for completion - the callback will handle everything
+            yield break;
         }
 
         /// <summary>
-        /// Callback for when the GPU readback is complete
+        /// Optimized callback for when the GPU readback is complete
+        /// Uses texture pooling and minimizes CPU-GPU transfers
         /// </summary>
-        private void OnCompleteReadback(AsyncGPUReadbackRequest request, int originalWidth, int originalHeight, Action<byte[]> onComplete)
+        private void OnCompleteReadbackOptimized(AsyncGPUReadbackRequest request, int originalWidth, int originalHeight, int finalWidth, int finalHeight, Action<byte[]> onComplete)
         {
             if (request.hasError)
             {
@@ -844,65 +968,119 @@ namespace CLOVR.IPCClient
             
             try
             {
-                // Apply compression if enabled
-                int finalWidth = originalWidth;
-                int finalHeight = originalHeight;
-                
-                if (enableTextureCompression && imageWidth > 0 && imageHeight > 0)
+                // Use GPU-based processing if compute shader is available (preferred path)
+                if (flipTextureShader != null)
                 {
-                    finalWidth = imageWidth;
-                    finalHeight = imageHeight;
+                    // Get a pooled output render texture
+                    RenderTexture outputRT = GetOutputRenderTexture(finalWidth, finalHeight);
                     
-                    // Create a temporary RenderTexture for resizing
-                    RenderTexture rt = RenderTexture.GetTemporary(finalWidth, finalHeight, 0, RenderTextureFormat.ARGB32);
+                    // Create a temporary texture to hold the original data directly from the request
+                    // This is more efficient than creating a new Texture2D and copying data
+                    // Using RGBA32 format consistently throughout the pipeline
+                    Texture2D tempTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false, true);
                     
-                    // Create a temporary texture to hold the original data
-                    Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
+                    // Copy the data from request directly
+                    tempTexture.LoadRawTextureData(request.GetData<byte>());
+                    tempTexture.Apply(false);
                     
-                    // Copy the data from request
-                    for (var i = 0; i < request.layerCount; i++)
-                        originalTexture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
+                    // Choose kernel based on whether we need to resize
+                    bool needsResize = originalWidth != finalWidth || originalHeight != finalHeight;
+                    int kernelIndex = needsResize ? 
+                        flipTextureShader.FindKernel("FlipAndResize") : 
+                        flipTextureShader.FindKernel("FlipVertical");
                     
-                    originalTexture.Apply();
+                    // Set compute shader parameters
+                    flipTextureShader.SetTexture(kernelIndex, "InputTexture", tempTexture);
+                    flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
+                    flipTextureShader.SetInt("InputWidth", originalWidth);
+                    flipTextureShader.SetInt("InputHeight", originalHeight);
+                    flipTextureShader.SetInt("OutputWidth", finalWidth);
+                    flipTextureShader.SetInt("OutputHeight", finalHeight);
                     
-                    // Blit to resize
-                    Graphics.Blit(originalTexture, rt);
+                    // Calculate thread groups (8x8 threads per group)
+                    int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
+                    int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
                     
-                    // Create the final texture at the desired size
-                    Texture2D resizedTexture = new Texture2D(finalWidth, finalHeight, TextureFormat.RGB24, false);
-                    RenderTexture.active = rt;
-                    resizedTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
-                    resizedTexture.Apply();
+                    // Dispatch the compute shader
+                    flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
+                    
+                    // Get or create a pooled result texture
+                    // This uses RGB24 format (3 channels) for server compatibility
+                    Texture2D resultTexture = GetResultTexture(finalWidth, finalHeight);
+                    
+                    // Read pixels from the render texture
+                    RenderTexture.active = outputRT;
+                    resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
+                    resultTexture.Apply(false);
                     
                     // Get raw data directly
-                    byte[] rawData = resizedTexture.GetRawTextureData();
+                    byte[] rawData = resultTexture.GetRawTextureData();
                     
-                    // Clean up
+                    // Clean up temporary resources
                     RenderTexture.active = null;
-                    RenderTexture.ReleaseTemporary(rt);
-                    Destroy(originalTexture);
-                    Destroy(resizedTexture);
+                    Destroy(tempTexture);
                     
                     // Pass the raw data directly
                     onComplete?.Invoke(rawData);
                 }
                 else
                 {
-                    // No compression - get raw data directly from the request
-                    // Create a texture with the right format for raw data extraction
-                    Texture2D texture = new Texture2D(request.width, request.height, TextureFormat.RGB24, false);
+                    // Fallback to CPU-based processing when compute shader is not available
+                    // Create a temporary texture to hold the original data
+                    // Using RGBA32 for the initial texture to match the GPU readback format
+                    Texture2D tempTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
                     
-                    // Copy the data
-                    for (var i = 0; i < request.layerCount; i++)
-                        texture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
+                    // Copy the data from request
+                    tempTexture.LoadRawTextureData(request.GetData<byte>());
+                    tempTexture.Apply(false);
                     
-                    texture.Apply();
+                    // Check if we need to resize
+                    bool needsResize = originalWidth != finalWidth || originalHeight != finalHeight;
                     
-                    // Get raw data directly
-                    byte[] rawData = texture.GetRawTextureData();
-                    Destroy(texture);
-                    
-                    onComplete?.Invoke(rawData);
+                    if (needsResize)
+                    {
+                        // Get a pooled render texture for resizing
+                        RenderTexture rt = GetOutputRenderTexture(finalWidth, finalHeight);
+                        
+                        // Flip the texture vertically
+                        FlipTextureVertically(tempTexture);
+                        
+                        // Blit to resize
+                        Graphics.Blit(tempTexture, rt);
+                        
+                        // Get or create a pooled result texture
+                        // This uses RGB24 format (3 channels) for server compatibility
+                        Texture2D resultTexture = GetResultTexture(finalWidth, finalHeight);
+                        
+                        // Read pixels from the render texture
+                        RenderTexture.active = rt;
+                        resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
+                        resultTexture.Apply(false);
+                        
+                        // Get raw data directly
+                        byte[] rawData = resultTexture.GetRawTextureData();
+                        
+                        // Clean up temporary resources
+                        RenderTexture.active = null;
+                        Destroy(tempTexture);
+                        
+                        // Pass the raw data directly
+                        onComplete?.Invoke(rawData);
+                    }
+                    else
+                    {
+                        // No compression - just flip
+                        FlipTextureVertically(tempTexture);
+                        
+                        // Get raw data directly
+                        byte[] rawData = tempTexture.GetRawTextureData();
+                        
+                        // Clean up
+                        Destroy(tempTexture);
+                        
+                        // Pass the raw data directly
+                        onComplete?.Invoke(rawData);
+                    }
                 }
             }
             catch (Exception e)
@@ -914,6 +1092,7 @@ namespace CLOVR.IPCClient
 
         /// <summary>
         /// Legacy synchronous method for backward compatibility
+        /// Updated to use the optimized implementation
         /// </summary>
         private byte[] ProcessTextureWithGPUReadback(Texture2D texIn)
         {
@@ -926,9 +1105,26 @@ namespace CLOVR.IPCClient
             // Create a TaskCompletionSource to wait for the async operation
             var completionSource = new TaskCompletionSource<byte[]>();
             
-            // Request the readback
-            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(texIn, 0, (AsyncGPUReadbackRequest req) => {
-                OnCompleteReadback(req, texIn.width, texIn.height, (bytes) => {
+            // Calculate output dimensions based on compression settings
+            int finalWidth = texIn.width;
+            int finalHeight = texIn.height;
+            bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
+            
+            if (needsResize)
+            {
+                finalWidth = imageWidth;
+                finalHeight = imageHeight;
+            }
+            
+            // Get or create a render texture from the pool
+            RenderTexture source = GetSourceRenderTexture(texIn.width, texIn.height);
+            
+            // Blit the input texture to the source render texture
+            Graphics.Blit(texIn, source);
+            
+            // Request the readback using the optimized implementation
+            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(source, 0, (AsyncGPUReadbackRequest req) => {
+                OnCompleteReadbackOptimized(req, texIn.width, texIn.height, finalWidth, finalHeight, (bytes) => {
                     completionSource.SetResult(bytes);
                 });
             });
@@ -944,56 +1140,225 @@ namespace CLOVR.IPCClient
                 return null;
             }
         }
+
+        /// <summary>
+        /// Original callback for when the GPU readback is complete (kept for backward compatibility)
+        /// </summary>
+        private void OnCompleteReadback(AsyncGPUReadbackRequest request, int originalWidth, int originalHeight, Action<byte[]> onComplete)
+        {
+            if (request.hasError)
+            {
+                Debug.LogError("[InferencePoseClient] GPU readback error");
+                onComplete?.Invoke(null);
+                return;
+            }
+            
+            try
+            {
+                // Apply compression if enabled
+                int finalWidth = originalWidth;
+                int finalHeight = originalHeight;
+                bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
+                
+                if (needsResize)
+                {
+                    finalWidth = imageWidth;
+                    finalHeight = imageHeight;
+                }
+                
+                // Create a temporary texture to hold the original data
+                Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
+                
+                // Copy the data from request
+                for (var i = 0; i < request.layerCount; i++)
+                    originalTexture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
+                
+                originalTexture.Apply();
+                
+                // Use GPU-based processing if compute shader is available
+                if (flipTextureShader != null)
+                {
+                    // Create output render texture
+                    RenderTexture outputRT = RenderTexture.GetTemporary(finalWidth, finalHeight, 0, RenderTextureFormat.ARGB32);
+                    outputRT.enableRandomWrite = true;
+                    outputRT.Create();
+                    
+                    // Choose kernel based on whether we need to resize
+                    int kernelIndex = needsResize ? 
+                        flipTextureShader.FindKernel("FlipAndResize") : 
+                        flipTextureShader.FindKernel("FlipVertical");
+                    
+                    // Set compute shader parameters
+                    flipTextureShader.SetTexture(kernelIndex, "InputTexture", originalTexture);
+                    flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
+                    flipTextureShader.SetInt("InputWidth", originalWidth);
+                    flipTextureShader.SetInt("InputHeight", originalHeight);
+                    flipTextureShader.SetInt("OutputWidth", finalWidth);
+                    flipTextureShader.SetInt("OutputHeight", finalHeight);
+                    
+                    // Calculate thread groups (8x8 threads per group)
+                    int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
+                    int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
+                    
+                    // Dispatch the compute shader
+                    flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
+                    
+                    // Create the final texture at the desired size
+                    Texture2D resultTexture = new Texture2D(finalWidth, finalHeight, TextureFormat.RGB24, false);
+                    RenderTexture.active = outputRT;
+                    resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
+                    resultTexture.Apply(false);
+                    
+                    // Get raw data directly
+                    byte[] rawData = resultTexture.GetRawTextureData();
+                    
+                    // Clean up
+                    RenderTexture.active = null;
+                    RenderTexture.ReleaseTemporary(outputRT);
+                    Destroy(originalTexture);
+                    Destroy(resultTexture);
+                    
+                    // Pass the raw data directly
+                    onComplete?.Invoke(rawData);
+                }
+                else
+                {
+                    // Fallback to CPU-based processing
+                    if (needsResize)
+                    {
+                        // Create a temporary RenderTexture for resizing
+                        RenderTexture rt = RenderTexture.GetTemporary(finalWidth, finalHeight, 0, RenderTextureFormat.ARGB32);
+                        
+                        // Flip the texture vertically
+                        FlipTextureVertically(originalTexture);
+                        
+                        // Blit to resize
+                        Graphics.Blit(originalTexture, rt);
+                        
+                        // Create the final texture at the desired size
+                        Texture2D resizedTexture = new Texture2D(finalWidth, finalHeight, TextureFormat.RGB24, false);
+                        RenderTexture.active = rt;
+                        resizedTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
+                        resizedTexture.Apply(false);
+                        
+                        // Get raw data directly
+                        byte[] rawData = resizedTexture.GetRawTextureData();
+                        
+                        // Clean up
+                        RenderTexture.active = null;
+                        RenderTexture.ReleaseTemporary(rt);
+                        Destroy(originalTexture);
+                        Destroy(resizedTexture);
+                        
+                        // Pass the raw data directly
+                        onComplete?.Invoke(rawData);
+                    }
+                    else
+                    {
+                        // No compression - just flip
+                        FlipTextureVertically(originalTexture);
+                        
+                        // Get raw data directly
+                        byte[] rawData = originalTexture.GetRawTextureData();
+                        
+                        // Clean up
+                        Destroy(originalTexture);
+                        
+                        // Pass the raw data directly
+                        onComplete?.Invoke(rawData);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
+            }
+        }
         
         /// <summary>
         /// Process texture directly without AsyncGPUReadback
+        /// Optimized to reuse textures when possible
         /// </summary>
         private byte[] ProcessTextureDirectly(Texture2D texIn)
         {
             try
             {
-                // Create a render texture for processing
-                RenderTexture renderTexture = new RenderTexture(texIn.width, texIn.height, 0, RenderTextureFormat.ARGB32);
-                RenderTexture.active = renderTexture;
-                Graphics.Blit(texIn, renderTexture);
+                // Get or create a render texture from the pool
+                RenderTexture source = GetSourceRenderTexture(texIn.width, texIn.height);
+                
+                // Blit the input texture to the source render texture
+                Graphics.Blit(texIn, source);
                 
                 // Apply compression if enabled
                 int finalWidth = texIn.width;
                 int finalHeight = texIn.height;
-                TextureFormat format = TextureFormat.RGB24; // Use RGB24 for more efficient raw data
+                bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
                 
-                if (enableTextureCompression && imageWidth > 0 && imageHeight > 0)
+                if (needsResize)
                 {
                     finalWidth = imageWidth;
                     finalHeight = imageHeight;
+                }
                     
-                    // Create a temporary RenderTexture for resizing
-                    RenderTexture rt = RenderTexture.GetTemporary(finalWidth, finalHeight, 0, RenderTextureFormat.ARGB32);
+                // Get or create an output render texture from the pool
+                RenderTexture outputRT = GetOutputRenderTexture(finalWidth, finalHeight);
                     
-                    // Copy and resize the original texture to the RenderTexture
-                    Graphics.Blit(texIn, rt);
-                    
-                    // Clean up the first render texture
-                    RenderTexture.active = rt;
-                    Destroy(renderTexture);
-                    renderTexture = rt;
+                // Use compute shader for flipping and resizing if available
+                if (flipTextureShader != null)
+                {
+                    // Choose kernel based on whether we need to resize
+                    int kernelIndex = needsResize ? 
+                        flipTextureShader.FindKernel("FlipAndResize") : 
+                        flipTextureShader.FindKernel("FlipVertical");
+                        
+                    // Set compute shader parameters
+                    flipTextureShader.SetTexture(kernelIndex, "InputTexture", source);
+                    flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
+                    flipTextureShader.SetInt("InputWidth", texIn.width);
+                    flipTextureShader.SetInt("InputHeight", texIn.height);
+                    flipTextureShader.SetInt("OutputWidth", finalWidth);
+                    flipTextureShader.SetInt("OutputHeight", finalHeight);
+                        
+                    // Calculate thread groups (8x8 threads per group)
+                    int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
+                    int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
+                        
+                    // Dispatch the compute shader
+                    flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
+                }
+                else
+                {
+                    // CPU fallback path if compute shader is not available
+                    // Blit to resize
+                    Graphics.Blit(source, outputRT);
+                        
+                    // Get a pooled texture for CPU flipping
+                    Texture2D tempTexture = GetResultTexture(finalWidth, finalHeight);
+                    RenderTexture.active = outputRT;
+                    tempTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
+                    tempTexture.Apply(false);
+                        
+                    // Flip the texture vertically using CPU method
+                    FlipTextureVertically(tempTexture);
+                        
+                    // Copy back to output render texture
+                    Graphics.Blit(tempTexture, outputRT);
                 }
                 
-                // Create a texture to read into with the final dimensions
-                Texture2D texture = new Texture2D(finalWidth, finalHeight, format, false);
-                texture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
-                texture.Apply();
+                
+                // Get or create a result texture from the pool
+                Texture2D resultTexture = GetResultTexture(finalWidth, finalHeight);
+                
+                // Read pixels from the output render texture
+                RenderTexture.active = needsResize ? outputRenderTexturePool : source;
+                resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
+                resultTexture.Apply(false);
                 
                 // Get raw data directly - much faster than encoding to PNG
-                byte[] rawData = texture.GetRawTextureData();
+                byte[] rawData = resultTexture.GetRawTextureData();
                 
-                // Clean up
+                // Reset render texture active
                 RenderTexture.active = null;
-                if (renderTexture != null)
-                {
-                    RenderTexture.ReleaseTemporary(renderTexture);
-                }
-                Destroy(texture);
                 
                 return rawData;
             }
@@ -1005,8 +1370,34 @@ namespace CLOVR.IPCClient
         }
 
         /// <summary>
-        /// Stores controller input values received from actions for use in GetCurrentQPos
+        /// Flips a texture vertically (top to bottom), equivalent to Python's Image.transpose(Image.FLIP_TOP_BOTTOM)
         /// </summary>
+        private void FlipTextureVertically(Texture2D texture)
+        {
+            // Fallback to CPU-based flipping (optimized version)
+            Color32[] pixels = texture.GetPixels32();
+            int width = texture.width;
+            int height = texture.height;
+            int halfHeight = height / 2;
+            
+            // Only iterate through half the height, swapping top and bottom pixels in-place
+            for (int y = 0; y < halfHeight; y++)
+            {
+                int topRowStart = y * width;
+                int bottomRowStart = (height - y - 1) * width;
+                
+                for (int x = 0; x < width; x++)
+                {
+                    Color32 temp = pixels[topRowStart + x];
+                    pixels[topRowStart + x] = pixels[bottomRowStart + x];
+                    pixels[bottomRowStart + x] = temp;
+                }
+            }
+            
+            texture.SetPixels32(pixels);
+            texture.Apply(false); // false = don't make texture readable again (optimization)
+        }
+        
         private void StoreControllerInputValues(float leftIndex, float rightIndex, float leftHand, float rightHand, 
                                               float leftThumbX, float leftThumbY, float rightThumbX, float rightThumbY)
         {
