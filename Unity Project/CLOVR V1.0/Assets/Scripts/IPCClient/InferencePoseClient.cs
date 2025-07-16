@@ -9,6 +9,7 @@ using UnityEngine;
 using System.IO;
 using Valve.VR;
 using UnityEngine.Rendering;
+using System.Diagnostics; // For Stopwatch
 
 namespace CLOVR.IPCClient
 {
@@ -18,10 +19,73 @@ namespace CLOVR.IPCClient
     /// </summary>
     public class InferencePoseClient : MonoBehaviour
     {
+        // Performance tracking
+        private Dictionary<string, float> timingStats = new Dictionary<string, float>();
+        private Dictionary<string, int> timingCounts = new Dictionary<string, int>();
+        private Stopwatch stopwatch = new Stopwatch();
+        
+        [Header("Performance Tracking")]
+        [SerializeField] private bool enablePerformanceLogging = true;
+        [SerializeField] private float performanceLogInterval = 5.0f;
+        private float performanceLogTimer = 0f;
+        
+        /// <summary>
+        /// Start timing a specific operation
+        /// </summary>
+        private void StartTiming(string operation)
+        {
+            if (!enablePerformanceLogging) return;
+            stopwatch.Restart();
+        }
+        
+        /// <summary>
+        /// End timing for an operation and record the result
+        /// </summary>
+        private void EndTiming(string operation)
+        {
+            if (!enablePerformanceLogging) return;
+            stopwatch.Stop();
+            float elapsedMs = stopwatch.ElapsedMilliseconds;
+            
+            if (!timingStats.ContainsKey(operation))
+            {
+                timingStats[operation] = elapsedMs;
+                timingCounts[operation] = 1;
+            }
+            else
+            {
+                // Running average
+                timingStats[operation] = (timingStats[operation] * timingCounts[operation] + elapsedMs) / (timingCounts[operation] + 1);
+                timingCounts[operation]++;
+            }
+            
+            // Log individual timing for immediate feedback
+            UnityEngine.Debug.Log($"[PERF] {operation}: {elapsedMs:F2}ms");
+        }
+        
+        /// <summary>
+        /// Log all performance statistics
+        /// </summary>
+        private void LogPerformanceStats()
+        {
+            if (!enablePerformanceLogging || timingStats.Count == 0) return;
+            
+            StringBuilder sb = new StringBuilder("\n===== PERFORMANCE STATISTICS =====\n");
+            foreach (var kvp in timingStats)
+            {
+                sb.AppendLine($"{kvp.Key}: {kvp.Value:F2}ms (avg of {timingCounts[kvp.Key]} samples)");
+            }
+            sb.AppendLine("================================");
+            
+            UnityEngine.Debug.Log(sb.ToString());
+        }
+
         [Header("Network Settings")]
         [SerializeField] private string serverIP = "127.0.0.1";
         [SerializeField] private int serverPort = 5556;
         [SerializeField] private float connectionRetryInterval = 5.0f;
+        [SerializeField, Range(1, 100), Tooltip("JPEG encoding quality (1-100). Higher values mean better quality but larger file size.")]
+        private int jpgQuality = 75;
 
         [Header("Texture Processing")]
         public ComputeShader flipTextureShader;
@@ -103,7 +167,7 @@ namespace CLOVR.IPCClient
             // Initialize OpenVR
             if (!OpenVR.IsRuntimeInstalled())
             {
-                Debug.LogError("[InferencePoseClient] SteamVR runtime not installed!");
+                UnityEngine.Debug.LogError("[InferencePoseClient] SteamVR runtime not installed!");
                 return;
             }
 
@@ -114,28 +178,28 @@ namespace CLOVR.IPCClient
             if (initError != EVRInitError.None)
             {
                 string errorMsg = OpenVR.GetStringForHmdError(initError);
-                Debug.LogError($"[InferencePoseClient] Failed to initialize OpenVR: {errorMsg} ({initError})");
+                UnityEngine.Debug.LogError($"[InferencePoseClient] Failed to initialize OpenVR: {errorMsg} ({initError})");
                 _vrSystem = null;
                 return;
             }
             else if (_vrSystem == null)
             {
-                Debug.LogError("[InferencePoseClient] OpenVR system not available after initialization!");
+                UnityEngine.Debug.LogError("[InferencePoseClient] OpenVR system not available after initialization!");
                 return;
             }
             else
             {
-                Debug.Log("[InferencePoseClient] OpenVR initialized successfully");
+                UnityEngine.Debug.Log("[InferencePoseClient] OpenVR initialized successfully");
             }
 
             if (deviceController == null || deviceController.IsConnectedToDriver() == false)
             {
-                Debug.LogError("[InferencePoseClient] OpenVRDeviceController not assigned or not connected to driver!");
+                UnityEngine.Debug.LogError("[InferencePoseClient] OpenVRDeviceController not assigned or not connected to driver!");
             }
 
             if (headTransform == null || leftControllerTransform == null || rightControllerTransform == null)
             {
-                Debug.LogError("[InferencePoseClient] One or more required transforms not assigned!");
+                UnityEngine.Debug.LogError("[InferencePoseClient] One or more required transforms not assigned!");
             }
 
             // Start connection in a separate thread
@@ -151,7 +215,7 @@ namespace CLOVR.IPCClient
             // Shutdown OpenVR if we initialized it
             if (_vrSystem != null)
             {
-                Debug.Log("[InferencePoseClient] Shutting down OpenVR");
+                UnityEngine.Debug.Log("[InferencePoseClient] Shutting down OpenVR");
                 OpenVR.Shutdown();
                 _vrSystem = null;
             }
@@ -188,6 +252,7 @@ namespace CLOVR.IPCClient
 
         private void Update()
         {
+            StartTiming("Update_Total");
             // Update timer
             updateTimer += Time.deltaTime;
             
@@ -204,7 +269,7 @@ namespace CLOVR.IPCClient
                     if (actionQueue.ContainsKey(clientTimestep))
                     {
                         ApplyAction(actionQueue[clientTimestep]);
-                        Debug.Log($"Applied action for timestep {clientTimestep}");
+                        UnityEngine.Debug.Log($"Applied action for timestep {clientTimestep}");
                         
                         actionQueue.Remove(clientTimestep); // Remove used action
                         // Increment client timestep
@@ -252,23 +317,25 @@ namespace CLOVR.IPCClient
                                 SendStateToServer();
                             }
                             
-                            Debug.Log($"Retry sending state after {maxUpdatesBetweenSends} updates without action");
+                            UnityEngine.Debug.Log($"Retry sending state after {maxUpdatesBetweenSends} updates without action");
                             updatesSinceLastAction = 0; // Reset counter after retry
                         }
                     }
                 }
             }
+            EndTiming("Update_Total");
         }
 
         private void ConnectToServer()
         {
+            StartTiming("ConnectToServer_Total");
             while (shouldReconnect)
             {
                 try
                 {
                     DisconnectFromServer(); // Ensure we're disconnected first
 
-                    Debug.Log($"Connecting to inference server at {serverIP}:{serverPort}...");
+                    UnityEngine.Debug.Log($"Connecting to inference server at {serverIP}:{serverPort}...");
                     client = new TcpClient();
                     client.Connect(serverIP, serverPort);
                     
@@ -278,7 +345,7 @@ namespace CLOVR.IPCClient
                         isConnected = true;
                     }
                     
-                    Debug.Log("Connected to inference server!");
+                    UnityEngine.Debug.Log("Connected to inference server!");
 
                     // Start receiving data
                     receiveThread = new Thread(ReceiveData);
@@ -290,15 +357,17 @@ namespace CLOVR.IPCClient
                 }
                 catch (Exception e)
                 {
-                    Debug.LogWarning($"Failed to connect to server: {e.Message}");
-                    Debug.Log($"Retrying in {connectionRetryInterval} seconds...");
+                    UnityEngine.Debug.LogWarning($"Failed to connect to server: {e.Message}");
+                    UnityEngine.Debug.Log($"Retrying in {connectionRetryInterval} seconds...");
                     Thread.Sleep((int)(connectionRetryInterval * 1000));
                 }
             }
+            EndTiming("ConnectToServer_Total");
         }
 
         private void DisconnectFromServer()
         {
+            StartTiming("DisconnectFromServer_Total");
             lock (lockObject)
             {
                 isConnected = false;
@@ -313,7 +382,7 @@ namespace CLOVR.IPCClient
                 }
                 catch (Exception e)
                 {
-                    Debug.LogWarning($"Error stopping receive thread: {e.Message}");
+                    UnityEngine.Debug.LogWarning($"Error stopping receive thread: {e.Message}");
                 }
                 receiveThread = null;
             }
@@ -327,7 +396,7 @@ namespace CLOVR.IPCClient
                 }
                 catch (Exception e)
                 {
-                    Debug.LogWarning($"Error closing network stream: {e.Message}");
+                    UnityEngine.Debug.LogWarning($"Error closing network stream: {e.Message}");
                 }
                 stream = null;
             }
@@ -341,16 +410,18 @@ namespace CLOVR.IPCClient
                 }
                 catch (Exception e)
                 {
-                    Debug.LogWarning($"Error closing client: {e.Message}");
+                    UnityEngine.Debug.LogWarning($"Error closing client: {e.Message}");
                 }
                 client = null;
             }
             
-            Debug.Log("Disconnected from server");
+            UnityEngine.Debug.Log("Disconnected from server");
+            EndTiming("DisconnectFromServer_Total");
         }
 
         private void ReceiveData()
         {
+            StartTiming("ReceiveData_Total");
             byte[] buffer = new byte[4096];
             StringBuilder messageBuilder = new StringBuilder();
             
@@ -370,7 +441,7 @@ namespace CLOVR.IPCClient
                     if (bytesRead == 0)
                     {
                         // Connection closed
-                        Debug.Log("Server closed connection");
+                        UnityEngine.Debug.Log("Server closed connection");
                         break;
                     }
                     
@@ -383,7 +454,7 @@ namespace CLOVR.IPCClient
                 }
                 catch (Exception e)
                 {
-                    Debug.LogError($"Error receiving data: {e.Message}");
+                    UnityEngine.Debug.LogError($"Error receiving data: {e.Message}");
                     break;
                 }
             }
@@ -396,9 +467,10 @@ namespace CLOVR.IPCClient
             
             if (shouldReconnect)
             {
-                Debug.Log("Connection lost. Attempting to reconnect...");
+                UnityEngine.Debug.Log("Connection lost. Attempting to reconnect...");
                 Task.Run(() => ConnectToServer());
             }
+            EndTiming("ReceiveData_Total");
         }
 
         private void ProcessBuffer(StringBuilder buffer)
@@ -423,6 +495,7 @@ namespace CLOVR.IPCClient
 
         private void ProcessMessage(string message)
         {
+            StartTiming("ProcessMessage");
             try
             {
                 // Parse the JSON message
@@ -453,12 +526,14 @@ namespace CLOVR.IPCClient
             }
             catch (Exception e)
             {
-                Debug.LogError($"Error processing message: {e.Message}");
+                UnityEngine.Debug.LogError($"Error processing message: {e.Message}");
             }
+            EndTiming("ProcessMessage");
         }
 
         private void SendStateToServer()
         {
+            StartTiming("SendStateToServer_Total");
             try
             {   
                 // Create state data
@@ -485,7 +560,7 @@ namespace CLOVR.IPCClient
             }
             catch (Exception e)
             {
-                Debug.LogError($"Error sending state data: {e.Message}");
+                UnityEngine.Debug.LogError($"Error sending state data: {e.Message}");
                 lock (lockObject)
                 {
                     isConnected = false;
@@ -497,17 +572,21 @@ namespace CLOVR.IPCClient
                     Task.Run(() => ConnectToServer());
                 }
             }
+            EndTiming("SendStateToServer_Total");
         }
 
         private IEnumerator SendStateToServerAsync()
         {
+            StartTiming("SendStateToServerAsync_Total");
             // Get the current qpos and timestep
             float[] qpos = null;
             int currentTimestep = 0;
             
             try
             {   
+                StartTiming("GetCurrentQPos");
                 qpos = GetCurrentQPos();
+                EndTiming("GetCurrentQPos");
                 
                 lock (lockObject)
                 {
@@ -516,7 +595,7 @@ namespace CLOVR.IPCClient
             }
             catch (Exception e)
             {
-                Debug.LogError($"Error getting current state: {e.Message}");
+                UnityEngine.Debug.LogError($"Error getting current state: {e.Message}");
                 HandleConnectionError();
                 yield break;
             }
@@ -528,9 +607,11 @@ namespace CLOVR.IPCClient
             int textureHeight = imageHeight > 0 ? imageHeight : 224; // Default height if not set
             
             // Start the asynchronous image capture and processing
+            StartTiming("CaptureAndEncodeImageAsync");
             yield return StartCoroutine(CaptureAndEncodeImageAsync((result) => {
                 base64Image = result;
                 imageProcessingComplete = true;
+                EndTiming("CaptureAndEncodeImageAsync");
             }));
             
             // Wait for the image processing to complete
@@ -541,7 +622,8 @@ namespace CLOVR.IPCClient
             
             try
             {
-                // Create state data with texture dimensions for raw texture format
+                // Create state data with texture dimensions and format
+                StartTiming("CreateStateData_and_JSON");
                 var stateData = new StateData
                 {
                     qpos = qpos,
@@ -549,7 +631,7 @@ namespace CLOVR.IPCClient
                     timestep = currentTimestep,
                     imageWidth = textureWidth,
                     imageHeight = textureHeight,
-                    imageFormat = "raw" // Indicate we're using raw texture data
+                    imageFormat = "jpg", // Now using JPG encoding instead of raw data
                 };
 
                 // Convert to JSON
@@ -565,12 +647,14 @@ namespace CLOVR.IPCClient
                         stream.Write(data, 0, data.Length);
                     }
                 }
+                EndTiming("CreateStateData_and_JSON");
             }
             catch (Exception e)
             {
-                Debug.LogError($"Error sending state data asynchronously: {e.Message}");
+                UnityEngine.Debug.LogError($"Error sending state data asynchronously: {e.Message}");
                 HandleConnectionError();
             }
+            EndTiming("SendStateToServerAsync_Total");
         }
 
         /// <summary>
@@ -592,6 +676,7 @@ namespace CLOVR.IPCClient
 
         private float[] GetCurrentQPos()
         {
+            StartTiming("GetCurrentQPos");
             // Create array to hold all state variables
             // This should match the format used during training
             List<float> qpos = new List<float>();
@@ -648,6 +733,7 @@ namespace CLOVR.IPCClient
             qpos.Add(rightThumbstickX);
             qpos.Add(rightThumbstickY);
             
+            EndTiming("GetCurrentQPos");
             return qpos.ToArray();
         }
 
@@ -656,9 +742,11 @@ namespace CLOVR.IPCClient
         /// </summary>
         private string CaptureAndEncodeImage()
         {
+            StartTiming("CaptureAndEncodeImage");
             if (_vrSystem == null)
             {
-                Debug.LogError("[InferencePoseClient] OpenVR system not available!");
+                UnityEngine.Debug.LogError("[InferencePoseClient] OpenVR system not available!");
+                EndTiming("CaptureAndEncodeImage");
                 return "";
             }
 
@@ -669,7 +757,8 @@ namespace CLOVR.IPCClient
                 
                 if (eyeTexture == null)
                 {
-                    Debug.LogError("[InferencePoseClient] Failed to collect left eye texture!");
+                    UnityEngine.Debug.LogError("[InferencePoseClient] Failed to collect left eye texture!");
+                    EndTiming("CaptureAndEncodeImage");
                     return "";
                 }
                 
@@ -683,6 +772,7 @@ namespace CLOVR.IPCClient
                     if (encodedBytes != null && encodedBytes.Length > 0)
                     {
                         Destroy(eyeTexture);
+                        EndTiming("CaptureAndEncodeImage");
                         return Convert.ToBase64String(encodedBytes);
                     }
                 }
@@ -693,14 +783,16 @@ namespace CLOVR.IPCClient
                 
                 if (bytes != null && bytes.Length > 0)
                 {
+                    EndTiming("CaptureAndEncodeImage");
                     return Convert.ToBase64String(bytes);
                 }
             }
             catch (Exception e)
             {
-                Debug.LogError($"[InferencePoseClient] Error capturing eye texture: {e.Message}");
+                UnityEngine.Debug.LogError($"[InferencePoseClient] Error capturing eye texture: {e.Message}");
             }
             
+            EndTiming("CaptureAndEncodeImage");
             return "";
         }
 
@@ -709,10 +801,12 @@ namespace CLOVR.IPCClient
         /// </summary>
         private IEnumerator CaptureAndEncodeImageAsync(Action<string> onComplete)
         {
+            StartTiming("CaptureAndEncodeImageAsync_Internal");
             if (_vrSystem == null)
             {
-                Debug.LogError("[InferencePoseClient] OpenVR system not available!");
+                UnityEngine.Debug.LogError("[InferencePoseClient] OpenVR system not available!");
                 onComplete?.Invoke("");
+                EndTiming("CaptureAndEncodeImageAsync_Internal");
                 yield break;
             }
 
@@ -721,18 +815,20 @@ namespace CLOVR.IPCClient
             try
             {
                 // Get the left eye texture directly from OpenVR
+                StartTiming("CollectTextureFromEye");
                 eyeTexture = CollectTextureFromEye(EVREye.Eye_Left);
+                EndTiming("CollectTextureFromEye");
             }
             catch (Exception e)
             {
-                Debug.LogError($"[InferencePoseClient] Error collecting eye texture: {e.Message}");
+                UnityEngine.Debug.LogError($"[InferencePoseClient] Error collecting eye texture: {e.Message}");
                 onComplete?.Invoke("");
                 yield break;
             }
             
             if (eyeTexture == null)
             {
-                Debug.LogError("[InferencePoseClient] Failed to collect left eye texture!");
+                UnityEngine.Debug.LogError("[InferencePoseClient] Failed to collect left eye texture!");
                 onComplete?.Invoke("");
                 yield break;
             }
@@ -744,7 +840,9 @@ namespace CLOVR.IPCClient
                 Texture2D textureCopy = eyeTexture;
                 
                 // Start the asynchronous processing
+                StartTiming("ProcessTextureWithGPUReadbackAsync");
                 yield return StartCoroutine(ProcessTextureWithGPUReadbackAsync(eyeTexture, (bytes) => {
+                    EndTiming("ProcessTextureWithGPUReadbackAsync");
                     // This callback will be executed when the GPU readback is complete
                     if (bytes != null && bytes.Length > 0)
                     {
@@ -767,7 +865,9 @@ namespace CLOVR.IPCClient
             try
             {
                 // Fallback to direct texture processing
+                StartTiming("ProcessTextureDirectly");
                 byte[] directBytes = ProcessTextureDirectly(eyeTexture);
+                EndTiming("ProcessTextureDirectly");
                 Destroy(eyeTexture);
                 
                 if (directBytes != null && directBytes.Length > 0)
@@ -781,10 +881,11 @@ namespace CLOVR.IPCClient
             }
             catch (Exception e)
             {
-                Debug.LogError($"[InferencePoseClient] Error processing texture directly: {e.Message}");
+                UnityEngine.Debug.LogError($"[InferencePoseClient] Error processing texture directly: {e.Message}");
                 Destroy(eyeTexture);
                 onComplete?.Invoke("");
             }
+            EndTiming("CaptureAndEncodeImageAsync_Internal");
         }
 
         /// <summary>
@@ -792,9 +893,13 @@ namespace CLOVR.IPCClient
         /// </summary>
         private Texture2D CollectTextureFromEye(EVREye eye)
         {
+            StartTiming("CollectTextureFromEye_Internal");
             var tex = new Texture2D(2, 2);
             var nativeTex = System.IntPtr.Zero;
+            
+            StartTiming("GetMirrorTextureD3D11");
             var status = OpenVR.Compositor.GetMirrorTextureD3D11(eye, tex.GetNativeTexturePtr(), ref nativeTex);
+            EndTiming("GetMirrorTextureD3D11");
             
             if (status == EVRCompositorError.None)
             {
@@ -802,20 +907,24 @@ namespace CLOVR.IPCClient
                 {
                     uint width = 0, height = 0;
                     OpenVR.System.GetRecommendedRenderTargetSize(ref width, ref height);
+                    
+                    StartTiming("CreateExternalTexture");
                     tex = Texture2D.CreateExternalTexture((int)width, (int)height, TextureFormat.RGBA32, true, true, nativeTex);
+                    EndTiming("CreateExternalTexture");
                 }
                 catch (System.Exception e)
                 {
-                    Debug.LogError($"[InferencePoseClient] Error creating external texture: {e.Message}");
+                    UnityEngine.Debug.LogError($"[InferencePoseClient] Error creating external texture: {e.Message}");
                     return null;
                 }
             }
             else
             {
-                Debug.LogError($"[InferencePoseClient] Error collecting eye texture: {status}");
+                UnityEngine.Debug.LogError($"[InferencePoseClient] Error collecting eye texture: {status}");
                 return null;
             }
             
+            EndTiming("CollectTextureFromEye_Internal");
             return tex;
         }
         
@@ -824,6 +933,7 @@ namespace CLOVR.IPCClient
         /// </summary>
         private RenderTexture GetSourceRenderTexture(int width, int height)
         {
+            StartTiming("GetSourceRenderTexture");
             // Check if we need to create or recreate the texture
             if (sourceRenderTexturePool == null || lastTextureWidth != width || lastTextureHeight != height)
             {
@@ -846,6 +956,7 @@ namespace CLOVR.IPCClient
                 lastTextureHeight = height;
             }
             
+            EndTiming("GetSourceRenderTexture");
             return sourceRenderTexturePool;
         }
 
@@ -854,6 +965,7 @@ namespace CLOVR.IPCClient
         /// </summary>
         private RenderTexture GetOutputRenderTexture(int width, int height)
         {
+            StartTiming("GetOutputRenderTexture");
             // Check if we need to create or recreate the texture
             if (outputRenderTexturePool == null || lastOutputWidth != width || lastOutputHeight != height)
             {
@@ -876,6 +988,7 @@ namespace CLOVR.IPCClient
                 lastOutputHeight = height;
             }
             
+            EndTiming("GetOutputRenderTexture");
             return outputRenderTexturePool;
         }
 
@@ -884,6 +997,7 @@ namespace CLOVR.IPCClient
         /// </summary>
         private Texture2D GetResultTexture(int width, int height)
         {
+            StartTiming("GetResultTexture");
             // Check if we need to create or recreate the texture
             if (resultTexturePool == null || resultTexturePool.width != width || resultTexturePool.height != height)
             {
@@ -899,6 +1013,7 @@ namespace CLOVR.IPCClient
                 resultTexturePool = new Texture2D(width, height, TextureFormat.RGB24, false);
             }
             
+            EndTiming("GetResultTexture");
             return resultTexturePool;
         }
 
@@ -909,6 +1024,7 @@ namespace CLOVR.IPCClient
         /// </summary>
         private IEnumerator ProcessTextureWithGPUReadbackAsync(Texture2D texIn, Action<byte[]> onComplete)
         {
+            StartTiming("ProcessTextureWithGPUReadbackAsync_Internal");
             try
             {
                 // Get or create a render texture from the pool
@@ -938,18 +1054,19 @@ namespace CLOVR.IPCClient
                     }
                     catch (Exception e)
                     {
-                        Debug.LogError($"[InferencePoseClient] Error in GPU readback callback: {e.Message}");
+                        UnityEngine.Debug.LogError($"[InferencePoseClient] Error in GPU readback callback: {e.Message}");
                         onComplete?.Invoke(null);
                     }
                 });
             }
             catch (Exception e)
             {
-                Debug.LogError($"[InferencePoseClient] Error in GPU readback: {e.Message}");
+                UnityEngine.Debug.LogError($"[InferencePoseClient] Error in GPU readback: {e.Message}");
                 onComplete?.Invoke(null);
             }
             
             // No need to wait for completion - the callback will handle everything
+            EndTiming("ProcessTextureWithGPUReadbackAsync_Internal");
             yield break;
         }
 
@@ -959,10 +1076,12 @@ namespace CLOVR.IPCClient
         /// </summary>
         private void OnCompleteReadbackOptimized(AsyncGPUReadbackRequest request, int originalWidth, int originalHeight, int finalWidth, int finalHeight, Action<byte[]> onComplete)
         {
+            StartTiming("OnCompleteReadbackOptimized");
             if (request.hasError)
             {
-                Debug.LogError("[InferencePoseClient] GPU readback error");
+                UnityEngine.Debug.LogError("[InferencePoseClient] GPU readback error");
                 onComplete?.Invoke(null);
+                EndTiming("OnCompleteReadbackOptimized");
                 return;
             }
             
@@ -1013,15 +1132,15 @@ namespace CLOVR.IPCClient
                     resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                     resultTexture.Apply(false);
                     
-                    // Get raw data directly
-                    byte[] rawData = resultTexture.GetRawTextureData();
+                    // Encode to JPG instead of raw data
+                    byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
                     
                     // Clean up temporary resources
                     RenderTexture.active = null;
                     Destroy(tempTexture);
                     
-                    // Pass the raw data directly
-                    onComplete?.Invoke(rawData);
+                    // Pass the JPG data
+                    onComplete?.Invoke(jpgData);
                 }
                 else
                 {
@@ -1057,37 +1176,38 @@ namespace CLOVR.IPCClient
                         resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                         resultTexture.Apply(false);
                         
-                        // Get raw data directly
-                        byte[] rawData = resultTexture.GetRawTextureData();
+                        // Encode to JPG instead of raw data
+                        byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
                         
                         // Clean up temporary resources
                         RenderTexture.active = null;
                         Destroy(tempTexture);
                         
-                        // Pass the raw data directly
-                        onComplete?.Invoke(rawData);
+                        // Pass the JPG data
+                        onComplete?.Invoke(jpgData);
                     }
                     else
                     {
                         // No compression - just flip
                         FlipTextureVertically(tempTexture);
                         
-                        // Get raw data directly
-                        byte[] rawData = tempTexture.GetRawTextureData();
+                        // Encode to JPG instead of raw data
+                        byte[] jpgData = tempTexture.EncodeToJPG(jpgQuality);
                         
                         // Clean up
                         Destroy(tempTexture);
                         
-                        // Pass the raw data directly
-                        onComplete?.Invoke(rawData);
+                        // Pass the JPG data
+                        onComplete?.Invoke(jpgData);
                     }
                 }
             }
             catch (Exception e)
             {
-                Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
+                UnityEngine.Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
                 onComplete?.Invoke(null);
             }
+            EndTiming("OnCompleteReadbackOptimized");
         }
 
         /// <summary>
@@ -1096,9 +1216,11 @@ namespace CLOVR.IPCClient
         /// </summary>
         private byte[] ProcessTextureWithGPUReadback(Texture2D texIn)
         {
+            StartTiming("ProcessTextureWithGPUReadback");
             if (!SystemInfo.supportsAsyncGPUReadback)
             {
-                Debug.LogWarning("[InferencePoseClient] AsyncGPUReadback not supported on this platform. Using direct processing.");
+                UnityEngine.Debug.LogWarning("[InferencePoseClient] AsyncGPUReadback not supported on this platform. Using direct processing.");
+                EndTiming("ProcessTextureWithGPUReadback");
                 return ProcessTextureDirectly(texIn);
             }
             
@@ -1132,11 +1254,13 @@ namespace CLOVR.IPCClient
             // Wait for the result with a timeout
             if (completionSource.Task.Wait(1000))
             {
+                EndTiming("ProcessTextureWithGPUReadback");
                 return completionSource.Task.Result;
             }
             else
             {
-                Debug.LogWarning("[InferencePoseClient] GPU readback timed out or had an error");
+                UnityEngine.Debug.LogWarning("[InferencePoseClient] GPU readback timed out or had an error");
+                EndTiming("ProcessTextureWithGPUReadback");
                 return null;
             }
         }
@@ -1146,10 +1270,12 @@ namespace CLOVR.IPCClient
         /// </summary>
         private void OnCompleteReadback(AsyncGPUReadbackRequest request, int originalWidth, int originalHeight, Action<byte[]> onComplete)
         {
+            StartTiming("OnCompleteReadback");
             if (request.hasError)
             {
-                Debug.LogError("[InferencePoseClient] GPU readback error");
+                UnityEngine.Debug.LogError("[InferencePoseClient] GPU readback error");
                 onComplete?.Invoke(null);
+                EndTiming("OnCompleteReadback");
                 return;
             }
             
@@ -1167,6 +1293,7 @@ namespace CLOVR.IPCClient
                 }
                 
                 // Create a temporary texture to hold the original data
+                // Using RGBA32 for the initial texture to match the GPU readback format
                 Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
                 
                 // Copy the data from request
@@ -1209,8 +1336,8 @@ namespace CLOVR.IPCClient
                     resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                     resultTexture.Apply(false);
                     
-                    // Get raw data directly
-                    byte[] rawData = resultTexture.GetRawTextureData();
+                    // Encode to JPG instead of raw data
+                    byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
                     
                     // Clean up
                     RenderTexture.active = null;
@@ -1218,8 +1345,8 @@ namespace CLOVR.IPCClient
                     Destroy(originalTexture);
                     Destroy(resultTexture);
                     
-                    // Pass the raw data directly
-                    onComplete?.Invoke(rawData);
+                    // Pass the JPG data
+                    onComplete?.Invoke(jpgData);
                 }
                 else
                 {
@@ -1241,8 +1368,8 @@ namespace CLOVR.IPCClient
                         resizedTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                         resizedTexture.Apply(false);
                         
-                        // Get raw data directly
-                        byte[] rawData = resizedTexture.GetRawTextureData();
+                        // Encode to JPG instead of raw data
+                        byte[] jpgData = resizedTexture.EncodeToJPG(jpgQuality);
                         
                         // Clean up
                         RenderTexture.active = null;
@@ -1250,29 +1377,30 @@ namespace CLOVR.IPCClient
                         Destroy(originalTexture);
                         Destroy(resizedTexture);
                         
-                        // Pass the raw data directly
-                        onComplete?.Invoke(rawData);
+                        // Pass the JPG data
+                        onComplete?.Invoke(jpgData);
                     }
                     else
                     {
                         // No compression - just flip
                         FlipTextureVertically(originalTexture);
                         
-                        // Get raw data directly
-                        byte[] rawData = originalTexture.GetRawTextureData();
+                        // Encode to JPG instead of raw data
+                        byte[] jpgData = originalTexture.EncodeToJPG(jpgQuality);
                         
                         // Clean up
                         Destroy(originalTexture);
                         
-                        // Pass the raw data directly
-                        onComplete?.Invoke(rawData);
+                        // Pass the JPG data
+                        onComplete?.Invoke(jpgData);
                     }
                 }
             }
             catch (Exception e)
             {
-                Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
+                UnityEngine.Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
             }
+            EndTiming("OnCompleteReadback");
         }
         
         /// <summary>
@@ -1281,6 +1409,7 @@ namespace CLOVR.IPCClient
         /// </summary>
         private byte[] ProcessTextureDirectly(Texture2D texIn)
         {
+            StartTiming("ProcessTextureDirectly");
             try
             {
                 // Get or create a render texture from the pool
@@ -1354,17 +1483,19 @@ namespace CLOVR.IPCClient
                 resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                 resultTexture.Apply(false);
                 
-                // Get raw data directly - much faster than encoding to PNG
-                byte[] rawData = resultTexture.GetRawTextureData();
+                // Encode to JPG instead of raw data
+                byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
                 
                 // Reset render texture active
                 RenderTexture.active = null;
                 
-                return rawData;
+                EndTiming("ProcessTextureDirectly");
+                return jpgData;
             }
             catch (Exception e)
             {
-                Debug.LogError($"[InferencePoseClient] Error in direct texture processing: {e.Message}");
+                UnityEngine.Debug.LogError($"[InferencePoseClient] Error in direct texture processing: {e.Message}");
+                EndTiming("ProcessTextureDirectly");
                 return null;
             }
         }
@@ -1374,6 +1505,7 @@ namespace CLOVR.IPCClient
         /// </summary>
         private void FlipTextureVertically(Texture2D texture)
         {
+            StartTiming("FlipTextureVertically");
             // Fallback to CPU-based flipping (optimized version)
             Color32[] pixels = texture.GetPixels32();
             int width = texture.width;
@@ -1396,6 +1528,7 @@ namespace CLOVR.IPCClient
             
             texture.SetPixels32(pixels);
             texture.Apply(false); // false = don't make texture readable again (optimization)
+            EndTiming("FlipTextureVertically");
         }
         
         private void StoreControllerInputValues(float leftIndex, float rightIndex, float leftHand, float rightHand, 
@@ -1413,9 +1546,11 @@ namespace CLOVR.IPCClient
         
         private void ApplyAction(float[] action)
         {
+            StartTiming("ApplyAction");
             if (action == null || action.Length == 0 || deviceController == null || deviceController.IsConnectedToDriver() == false)
             {
-                Debug.LogWarning("Cannot apply action: Invalid action data or missing device controller or not connected to driver");
+                UnityEngine.Debug.LogWarning("Cannot apply action: Invalid action data or missing device controller or not connected to driver");
+                EndTiming("ApplyAction");
                 return;
             }
 
@@ -1480,8 +1615,10 @@ namespace CLOVR.IPCClient
             }
             catch (Exception e)
             {
-                Debug.LogError($"Error applying action: {e.Message}");
+                UnityEngine.Debug.LogError($"Error applying action: {e.Message}");
             }
+            
+            EndTiming("ApplyAction");
         }
 
         #region Public Control Methods
@@ -1542,7 +1679,7 @@ namespace CLOVR.IPCClient
             public int timestep;
             public int imageWidth;
             public int imageHeight;
-            public string imageFormat = "raw"; // Indicates raw texture data instead of PNG/JPG
+            public string imageFormat = "jpg"; // Now using JPG encoding instead of raw data
         }
 
         [Serializable]
