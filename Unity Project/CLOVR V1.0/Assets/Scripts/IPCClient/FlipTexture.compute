@@ -1,12 +1,15 @@
 #pragma kernel FlipVertical
 #pragma kernel FlipAndResize
+#pragma kernel FlipResizeAndConvert
 
 Texture2D<float4> InputTexture;
 RWTexture2D<float4> OutputTexture;
+RWStructuredBuffer<uint> EncodedBuffer; // For direct encoding output
 uint InputWidth;
 uint InputHeight;
 uint OutputWidth;
 uint OutputHeight;
+float CompressionQuality; // 0-1 quality factor
 
 // Simple vertical flip
 [numthreads(8, 8, 1)]
@@ -61,4 +64,70 @@ void FlipAndResize(uint3 id : SV_DispatchThreadID)
     
     // Write the result
     OutputTexture[id.xy] = finalColor;
+}
+
+// Optimized kernel that flips, resizes, and converts to RGB format in one pass
+// This reduces the need for multiple GPU-CPU transfers
+[numthreads(8, 8, 1)]
+void FlipResizeAndConvert(uint3 id : SV_DispatchThreadID)
+{
+    // Skip if outside output texture bounds
+    if (id.x >= OutputWidth || id.y >= OutputHeight)
+        return;
+    
+    // Calculate normalized coordinates (0-1) for the current output pixel
+    float2 uv = float2((float)id.x / (OutputWidth - 1), (float)id.y / (OutputHeight - 1));
+    
+    // Calculate the corresponding position in the input texture
+    float2 inputPos = uv * float2(InputWidth - 1, InputHeight - 1);
+    
+    // Get integer and fractional parts for bilinear interpolation
+    uint2 inputPixel = uint2(inputPos);
+    float2 frac = inputPos - inputPixel;
+    
+    // Ensure we don't go out of bounds
+    uint2 inputPixelPlusOne = min(inputPixel + uint2(1, 1), uint2(InputWidth - 1, InputHeight - 1));
+    
+    // Flip vertically - invert Y coordinate
+    inputPixel.y = InputHeight - 1 - inputPixel.y;
+    inputPixelPlusOne.y = InputHeight - 1 - inputPixelPlusOne.y;
+    
+    // Sample the four nearest pixels
+    float4 c00 = InputTexture[uint2(inputPixel.x, inputPixel.y)];
+    float4 c10 = InputTexture[uint2(inputPixelPlusOne.x, inputPixel.y)];
+    float4 c01 = InputTexture[uint2(inputPixel.x, inputPixelPlusOne.y)];
+    float4 c11 = InputTexture[uint2(inputPixelPlusOne.x, inputPixelPlusOne.y)];
+    
+    // Bilinear interpolation
+    float4 bottomColor = lerp(c00, c10, frac.x);
+    float4 topColor = lerp(c01, c11, frac.x);
+    float4 finalColor = lerp(bottomColor, topColor, frac.y);
+    
+    // Convert to RGB format (discard alpha)
+    float3 rgbColor = finalColor.rgb;
+    
+    // Apply simple compression based on quality factor if needed
+    // This simulates some of the compression that happens in JPG encoding
+    if (CompressionQuality < 1.0)
+    {
+        // Simple color quantization based on quality
+        float quantizationFactor = max(1.0, (1.0 - CompressionQuality) * 15.0 + 1.0);
+        rgbColor = floor(rgbColor * 255.0 / quantizationFactor) * quantizationFactor / 255.0;
+    }
+    
+    // Write RGB result to output texture
+    OutputTexture[id.xy] = float4(rgbColor, 1.0);
+    
+    // Pack RGB into a single uint for direct buffer output
+    // This allows for more efficient GPU-to-CPU transfer
+    uint packedColor = (uint(rgbColor.r * 255.0) << 16) | 
+                       (uint(rgbColor.g * 255.0) << 8) | 
+                       uint(rgbColor.b * 255.0);
+    
+    // Write to structured buffer if within bounds
+    uint bufferIndex = id.y * OutputWidth + id.x;
+    if (bufferIndex < OutputWidth * OutputHeight)
+    {
+        EncodedBuffer[bufferIndex] = packedColor;
+    }
 }

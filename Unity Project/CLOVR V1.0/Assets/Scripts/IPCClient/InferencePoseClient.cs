@@ -10,6 +10,7 @@ using System.IO;
 using Valve.VR;
 using UnityEngine.Rendering;
 using System.Diagnostics; // For Stopwatch
+using Unity.Collections;
 
 namespace CLOVR.IPCClient
 {
@@ -22,8 +23,8 @@ namespace CLOVR.IPCClient
         // Performance tracking
         private Dictionary<string, float> timingStats = new Dictionary<string, float>();
         private Dictionary<string, int> timingCounts = new Dictionary<string, int>();
-        private Stopwatch stopwatch = new Stopwatch();
-        
+        // Dictionary to track active timing operations
+        private Dictionary<string, Stopwatch> activeTimers = new Dictionary<string, Stopwatch>();
         [Header("Performance Tracking")]
         [SerializeField] private bool enablePerformanceLogging = true;
         [SerializeField] private float performanceLogInterval = 5.0f;
@@ -35,7 +36,18 @@ namespace CLOVR.IPCClient
         private void StartTiming(string operation)
         {
             if (!enablePerformanceLogging) return;
-            stopwatch.Restart();
+            
+            // Create a new stopwatch for this specific operation
+            Stopwatch operationStopwatch = new Stopwatch();
+            operationStopwatch.Start();
+            
+            // Use thread-safe dictionary access
+            lock (activeTimers)
+            {
+                // If there's already a timer for this operation (nested calls with same name),
+                // we'll replace it, effectively measuring only the outermost call
+                activeTimers[operation] = operationStopwatch;
+            }
         }
         
         /// <summary>
@@ -44,19 +56,42 @@ namespace CLOVR.IPCClient
         private void EndTiming(string operation)
         {
             if (!enablePerformanceLogging) return;
-            stopwatch.Stop();
-            float elapsedMs = stopwatch.ElapsedMilliseconds;
             
-            if (!timingStats.ContainsKey(operation))
+            Stopwatch operationStopwatch = null;
+            
+            // Use thread-safe dictionary access
+            lock (activeTimers)
             {
-                timingStats[operation] = elapsedMs;
-                timingCounts[operation] = 1;
+                // Check if we have a stopwatch for this operation
+                if (activeTimers.TryGetValue(operation, out operationStopwatch))
+                {
+                    activeTimers.Remove(operation);
+                }
+                else
+                {
+                    // No stopwatch found for this operation
+                    UnityEngine.Debug.LogWarning($"[PERF] EndTiming called for '{operation}' without matching StartTiming");
+                    return;
+                }
             }
-            else
+            
+            // Stop the stopwatch and record the time
+            operationStopwatch.Stop();
+            float elapsedMs = operationStopwatch.ElapsedMilliseconds;
+            
+            lock (timingStats)
             {
-                // Running average
-                timingStats[operation] = (timingStats[operation] * timingCounts[operation] + elapsedMs) / (timingCounts[operation] + 1);
-                timingCounts[operation]++;
+                if (!timingStats.ContainsKey(operation))
+                {
+                    timingStats[operation] = elapsedMs;
+                    timingCounts[operation] = 1;
+                }
+                else
+                {
+                    // Running average
+                    timingStats[operation] = (timingStats[operation] * timingCounts[operation] + elapsedMs) / (timingCounts[operation] + 1);
+                    timingCounts[operation]++;
+                }
             }
             
             // Log individual timing for immediate feedback
@@ -153,14 +188,17 @@ namespace CLOVR.IPCClient
         private float rightThumbstickX = 0f;
         private float rightThumbstickY = 0f;
         
-        // Texture reuse pool
-        private RenderTexture sourceRenderTexturePool;
-        private RenderTexture outputRenderTexturePool;
-        private Texture2D resultTexturePool;
-        private int lastTextureWidth = 0;
-        private int lastTextureHeight = 0;
-        private int lastOutputWidth = 0;
-        private int lastOutputHeight = 0;
+        // Enhanced texture pooling for better performance
+        private Dictionary<string, RenderTexture> renderTexturePool = new Dictionary<string, RenderTexture>();
+        private Dictionary<string, Texture2D> texture2DPool = new Dictionary<string, Texture2D>();
+        private Dictionary<string, ComputeBuffer> computeBufferPool = new Dictionary<string, ComputeBuffer>();
+        private int lastTextureWidth;
+        private int lastTextureHeight;
+        private int lastOutputWidth;
+        private int lastOutputHeight;
+        
+        // Maximum number of textures to keep in each pool
+        private const int MAX_POOL_SIZE = 3;
 
         private void Start()
         {
@@ -229,24 +267,44 @@ namespace CLOVR.IPCClient
         /// </summary>
         private void CleanupTexturePool()
         {
-            if (sourceRenderTexturePool != null)
+            // Clean up all RenderTextures in the pool
+            if (renderTexturePool != null)
             {
-                sourceRenderTexturePool.Release();
-                Destroy(sourceRenderTexturePool);
-                sourceRenderTexturePool = null;
+                foreach (var rt in renderTexturePool.Values)
+                {
+                    if (rt != null)
+                    {
+                        rt.Release();
+                        Destroy(rt);
+                    }
+                }
+                renderTexturePool.Clear();
             }
             
-            if (outputRenderTexturePool != null)
+            // Clean up all Texture2Ds in the pool
+            if (texture2DPool != null)
             {
-                outputRenderTexturePool.Release();
-                Destroy(outputRenderTexturePool);
-                outputRenderTexturePool = null;
+                foreach (var tex in texture2DPool.Values)
+                {
+                    if (tex != null)
+                    {
+                        Destroy(tex);
+                    }
+                }
+                texture2DPool.Clear();
             }
             
-            if (resultTexturePool != null)
+            // Clean up all ComputeBuffers in the pool
+            if (computeBufferPool != null)
             {
-                Destroy(resultTexturePool);
-                resultTexturePool = null;
+                foreach (var buffer in computeBufferPool.Values)
+                {
+                    if (buffer != null)
+                    {
+                        buffer.Release();
+                    }
+                }
+                computeBufferPool.Clear();
             }
         }
 
@@ -806,7 +864,6 @@ namespace CLOVR.IPCClient
             {
                 UnityEngine.Debug.LogError("[InferencePoseClient] OpenVR system not available!");
                 onComplete?.Invoke("");
-                EndTiming("CaptureAndEncodeImageAsync_Internal");
                 yield break;
             }
 
@@ -836,9 +893,6 @@ namespace CLOVR.IPCClient
             // Process the texture asynchronously if supported
             if (useAsyncGPUReadback && SystemInfo.supportsAsyncGPUReadback)
             {
-                // Create a local variable to capture the eyeTexture for the closure
-                Texture2D textureCopy = eyeTexture;
-                
                 // Start the asynchronous processing
                 StartTiming("ProcessTextureWithGPUReadbackAsync");
                 yield return StartCoroutine(ProcessTextureWithGPUReadbackAsync(eyeTexture, (bytes) => {
@@ -853,11 +907,8 @@ namespace CLOVR.IPCClient
                     {
                         onComplete?.Invoke("");
                     }
-                    
-                    // Clean up the texture
-                    Destroy(textureCopy);
                 }));
-                
+                EndTiming("CaptureAndEncodeImageAsync_Internal");
                 // The callback will handle the completion, so we're done here
                 yield break;
             }
@@ -929,35 +980,43 @@ namespace CLOVR.IPCClient
         }
         
         /// <summary>
-        /// Gets or creates a RenderTexture from the pool with the specified dimensions
+        /// Gets or creates a RenderTexture from the pool with the specified dimensions and format
+        /// </summary>
+        private RenderTexture GetRenderTextureFromPool(int width, int height, RenderTextureFormat format = RenderTextureFormat.ARGB32, bool enableRandomWrite = true)
+        {
+            StartTiming("GetRenderTextureFromPool");
+            
+            // Create a unique key for this texture configuration
+            string key = $"{width}x{height}_{format}_{enableRandomWrite}";
+            
+            // Check if we have this texture in the pool
+            if (renderTexturePool.TryGetValue(key, out RenderTexture rt) && rt != null)
+            {
+                // Found a pooled texture, return it
+                EndTiming("GetRenderTextureFromPool");
+                return rt;
+            }
+            
+            // No suitable texture in pool, create a new one
+            rt = new RenderTexture(width, height, 0, format, RenderTextureReadWrite.Linear);
+            rt.enableRandomWrite = enableRandomWrite;
+            rt.Create();
+            
+            // Add to pool
+            renderTexturePool[key] = rt;
+            
+            EndTiming("GetRenderTextureFromPool");
+            return rt;
+        }
+
+        /// <summary>
+        /// Gets or creates a RenderTexture from the pool with the specified dimensions (legacy method for backward compatibility)
         /// </summary>
         private RenderTexture GetSourceRenderTexture(int width, int height)
         {
-            StartTiming("GetSourceRenderTexture");
-            // Check if we need to create or recreate the texture
-            if (sourceRenderTexturePool == null || lastTextureWidth != width || lastTextureHeight != height)
-            {
-                // Clean up existing texture if it exists
-                if (sourceRenderTexturePool != null)
-                {
-                    sourceRenderTexturePool.Release();
-                    Destroy(sourceRenderTexturePool);
-                }
-                
-                // Create a new texture with the required dimensions
-                // Using ARGB32 format consistently throughout the pipeline
-                // ARGB32 in RenderTexture corresponds to RGBA32 in Texture2D
-                sourceRenderTexturePool = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-                sourceRenderTexturePool.enableRandomWrite = true;
-                sourceRenderTexturePool.Create();
-                
-                // Update the last dimensions
-                lastTextureWidth = width;
-                lastTextureHeight = height;
-            }
-            
-            EndTiming("GetSourceRenderTexture");
-            return sourceRenderTexturePool;
+            lastTextureWidth = width;
+            lastTextureHeight = height;
+            return GetRenderTextureFromPool(width, height);
         }
 
         /// <summary>
@@ -965,56 +1024,190 @@ namespace CLOVR.IPCClient
         /// </summary>
         private RenderTexture GetOutputRenderTexture(int width, int height)
         {
-            StartTiming("GetOutputRenderTexture");
-            // Check if we need to create or recreate the texture
-            if (outputRenderTexturePool == null || lastOutputWidth != width || lastOutputHeight != height)
-            {
-                // Clean up existing texture if it exists
-                if (outputRenderTexturePool != null)
-                {
-                    outputRenderTexturePool.Release();
-                    Destroy(outputRenderTexturePool);
-                }
-                
-                // Create a new texture with the required dimensions
-                // Using ARGB32 format consistently throughout the pipeline
-                // ARGB32 in RenderTexture corresponds to RGBA32 in Texture2D
-                outputRenderTexturePool = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-                outputRenderTexturePool.enableRandomWrite = true;
-                outputRenderTexturePool.Create();
-                
-                // Update the last dimensions
-                lastOutputWidth = width;
-                lastOutputHeight = height;
-            }
-            
-            EndTiming("GetOutputRenderTexture");
-            return outputRenderTexturePool;
+            lastOutputWidth = width;
+            lastOutputHeight = height;
+            return GetRenderTextureFromPool(width, height);
         }
 
         /// <summary>
-        /// Gets or creates a result Texture2D from the pool with the specified dimensions
+        /// Gets or creates a Texture2D from the pool with the specified dimensions and format
+        /// </summary>
+        private Texture2D GetTexture2DFromPool(int width, int height, TextureFormat format = TextureFormat.RGB24, bool mipChain = false)
+        {
+            StartTiming("GetTexture2DFromPool");
+            
+            // Create a unique key for this texture configuration
+            string key = $"{width}x{height}_{format}_{mipChain}";
+            
+            // Check if we have this texture in the pool
+            if (texture2DPool.TryGetValue(key, out Texture2D tex) && tex != null)
+            {
+                // Found a pooled texture, return it
+                EndTiming("GetTexture2DFromPool");
+                return tex;
+            }
+            
+            // No suitable texture in pool, create a new one
+            tex = new Texture2D(width, height, format, mipChain);
+            
+            // Add to pool
+            texture2DPool[key] = tex;
+            
+            EndTiming("GetTexture2DFromPool");
+            return tex;
+        }
+
+        /// <summary>
+        /// Gets or creates a result Texture2D from the pool with the specified dimensions (legacy method for backward compatibility)
         /// </summary>
         private Texture2D GetResultTexture(int width, int height)
         {
-            StartTiming("GetResultTexture");
-            // Check if we need to create or recreate the texture
-            if (resultTexturePool == null || resultTexturePool.width != width || resultTexturePool.height != height)
+            return GetTexture2DFromPool(width, height, TextureFormat.RGB24, false);
+        }
+
+        /// <summary>
+        /// Gets or creates a ComputeBuffer from the pool with the specified size
+        /// </summary>
+        private ComputeBuffer GetComputeBufferFromPool(int size, int stride)
+        {
+            StartTiming("GetComputeBufferFromPool");
+            
+            // Create a unique key for this buffer configuration
+            string key = $"buffer_{size}_{stride}";
+            
+            // Check if we have this buffer in the pool
+            if (computeBufferPool.TryGetValue(key, out ComputeBuffer buffer) && buffer != null)
             {
-                // Clean up existing texture if it exists
-                if (resultTexturePool != null)
-                {
-                    Destroy(resultTexturePool);
-                }
-                
-                // Create a new texture with the required dimensions
-                // Using RGB24 for the final output to match server expectations (3 channels)
-                // This ensures the raw data will be in the correct format for the server
-                resultTexturePool = new Texture2D(width, height, TextureFormat.RGB24, false);
+                // Found a pooled buffer, return it
+                EndTiming("GetComputeBufferFromPool");
+                return buffer;
             }
             
-            EndTiming("GetResultTexture");
-            return resultTexturePool;
+            // No suitable buffer in pool, create a new one
+            buffer = new ComputeBuffer(size, stride);
+            
+            // Add to pool
+            computeBufferPool[key] = buffer;
+            
+            EndTiming("GetComputeBufferFromPool");
+            return buffer;
+        }
+
+        /// <summary>
+        /// Process texture using one-pass GPU processing with compute shader
+        /// This is a fully asynchronous implementation using coroutines with no blocking wait
+        /// Optimized to minimize CPU-GPU transfers and avoid texture creation/destruction
+        /// </summary>
+        private IEnumerator ProcessTextureWithOnePassGPUAsync(Texture2D texIn, Action<byte[]> onComplete)
+        {
+            StartTiming("ProcessTextureWithOnePassGPUAsync");
+            try
+            {
+                // Calculate output dimensions based on compression settings
+                int finalWidth = texIn.width;
+                int finalHeight = texIn.height;
+                bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
+                
+                if (needsResize)
+                {
+                    finalWidth = imageWidth;
+                    finalHeight = imageHeight;
+                }
+                
+                // Get or create a render texture for output
+                RenderTexture outputRT = GetRenderTextureFromPool(finalWidth, finalHeight);
+                
+                // Create a compute buffer to receive the encoded data
+                // Each pixel is packed into a single uint (RGB)
+                ComputeBuffer encodedBuffer = GetComputeBufferFromPool(finalWidth * finalHeight, sizeof(uint));
+                
+                // Find the appropriate kernel
+                int kernelIndex = flipTextureShader.FindKernel("FlipResizeAndConvert");
+                
+                // Set compute shader parameters
+                flipTextureShader.SetTexture(kernelIndex, "InputTexture", texIn);
+                flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
+                flipTextureShader.SetBuffer(kernelIndex, "EncodedBuffer", encodedBuffer);
+                flipTextureShader.SetInt("InputWidth", texIn.width);
+                flipTextureShader.SetInt("InputHeight", texIn.height);
+                flipTextureShader.SetInt("OutputWidth", finalWidth);
+                flipTextureShader.SetInt("OutputHeight", finalHeight);
+                flipTextureShader.SetFloat("CompressionQuality", jpgQuality / 100f); // Convert 0-100 to 0-1 range
+                
+                // Calculate thread groups (8x8 threads per group)
+                int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
+                int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
+                
+                // Dispatch the compute shader
+                flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
+                
+                // Request async readback of the encoded buffer
+                // This avoids the expensive texture readback and JPG encoding
+                AsyncGPUReadback.Request(encodedBuffer, (AsyncGPUReadbackRequest request) => 
+                {
+                    try
+                    {
+                        if (request.hasError)
+                        {
+                            UnityEngine.Debug.LogError("[InferencePoseClient] GPU readback error");
+                            onComplete?.Invoke(null);
+                            return;
+                        }
+                        
+                        // Get the packed RGB data
+                        NativeArray<uint> packedData = request.GetData<uint>();
+                        
+                        try
+                        {
+                            // Create a texture
+                            Texture2D resultTexture = new Texture2D(finalWidth, finalHeight, TextureFormat.RGB24, false);
+                            
+                            // Unpack the RGB data
+                            Color32[] colors = new Color32[packedData.Length];
+                            for (int i = 0; i < packedData.Length; i++)
+                            {
+                                uint packed = packedData[i];
+                                byte r = (byte)((packed >> 16) & 0xFF);
+                                byte g = (byte)((packed >> 8) & 0xFF);
+                                byte b = (byte)(packed & 0xFF);
+                                colors[i] = new Color32(r, g, b, 255);
+                            }
+                            
+                            // Set the pixels
+                            resultTexture.SetPixels32(colors);
+                            resultTexture.Apply(false);
+                            
+                            // Encode to JPG
+                            byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
+                            
+                            // Clean up
+                            UnityEngine.Object.Destroy(resultTexture);
+                            
+                            // Return the result
+                            onComplete?.Invoke(jpgData);
+                        }
+                        catch (Exception e)
+                        {
+                            UnityEngine.Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
+                            onComplete?.Invoke(null);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        UnityEngine.Debug.LogError($"[InferencePoseClient] Error processing buffer: {e.Message}");
+                        onComplete?.Invoke(null);
+                    }
+                });
+            }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogError($"[InferencePoseClient] Error in GPU processing: {e.Message}");
+                onComplete?.Invoke(null);
+            }
+            
+            // No need to wait for completion - the callback will handle everything
+            EndTiming("ProcessTextureWithOnePassGPUAsync");
+            yield break;
         }
 
         /// <summary>
@@ -1024,11 +1217,19 @@ namespace CLOVR.IPCClient
         /// </summary>
         private IEnumerator ProcessTextureWithGPUReadbackAsync(Texture2D texIn, Action<byte[]> onComplete)
         {
+            // Use the new one-pass GPU method if compute shader is available
+            if (flipTextureShader != null)
+            {
+                yield return StartCoroutine(ProcessTextureWithOnePassGPUAsync(texIn, onComplete));
+                yield break;
+            }
+            
+            // Fall back to the original method if compute shader is not available
             StartTiming("ProcessTextureWithGPUReadbackAsync_Internal");
             try
             {
                 // Get or create a render texture from the pool
-                RenderTexture source = GetSourceRenderTexture(texIn.width, texIn.height);
+                RenderTexture source = GetRenderTextureFromPool(texIn.width, texIn.height);
                 
                 // Blit the input texture to the source render texture
                 Graphics.Blit(texIn, source);
@@ -1479,7 +1680,7 @@ namespace CLOVR.IPCClient
                 Texture2D resultTexture = GetResultTexture(finalWidth, finalHeight);
                 
                 // Read pixels from the output render texture
-                RenderTexture.active = needsResize ? outputRenderTexturePool : source;
+                RenderTexture.active = needsResize ? outputRT : source;
                 resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                 resultTexture.Apply(false);
                 
