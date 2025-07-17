@@ -188,6 +188,15 @@ namespace CLOVR.IPCClient
         private float rightThumbstickX = 0f;
         private float rightThumbstickY = 0f;
         
+        // Latest HMD and controller positions and rotations (stored from received actions)
+        private Vector3 latestHmdPosition = Vector3.zero;
+        private Quaternion latestHmdRotation = Quaternion.identity;
+        private Vector3 latestLeftControllerPosition = Vector3.zero;
+        private Quaternion latestLeftControllerRotation = Quaternion.identity;
+        private Vector3 latestRightControllerPosition = Vector3.zero;
+        private Quaternion latestRightControllerRotation = Quaternion.identity;
+        private bool useLatestPoseValues = false;
+        
         // Enhanced texture pooling for better performance
         private Dictionary<string, RenderTexture> renderTexturePool = new Dictionary<string, RenderTexture>();
         private Dictionary<string, Texture2D> texture2DPool = new Dictionary<string, Texture2D>();
@@ -739,38 +748,80 @@ namespace CLOVR.IPCClient
             // This should match the format used during training
             List<float> qpos = new List<float>();
             
-            // Add head position
-            qpos.Add(headTransform.position.x);
-            qpos.Add(headTransform.position.y);
-            qpos.Add(headTransform.position.z);
-            
-            // Add head rotation (quaternion)
-            qpos.Add(headTransform.rotation.x);
-            qpos.Add(headTransform.rotation.y);
-            qpos.Add(headTransform.rotation.z);
-            qpos.Add(headTransform.rotation.w);
-            
-            // Add left controller position
-            qpos.Add(leftControllerTransform.position.x);
-            qpos.Add(leftControllerTransform.position.y);
-            qpos.Add(leftControllerTransform.position.z);
-            
-            // Add left controller rotation (quaternion)
-            qpos.Add(leftControllerTransform.rotation.x);
-            qpos.Add(leftControllerTransform.rotation.y);
-            qpos.Add(leftControllerTransform.rotation.z);
-            qpos.Add(leftControllerTransform.rotation.w);
-            
-            // Add right controller position
-            qpos.Add(rightControllerTransform.position.x);
-            qpos.Add(rightControllerTransform.position.y);
-            qpos.Add(rightControllerTransform.position.z);
-            
-            // Add right controller rotation (quaternion)
-            qpos.Add(rightControllerTransform.rotation.x);
-            qpos.Add(rightControllerTransform.rotation.y);
-            qpos.Add(rightControllerTransform.rotation.z);
-            qpos.Add(rightControllerTransform.rotation.w);
+            if (useLatestPoseValues)
+            {
+                // Use the latest action values directly instead of getting from transform objects
+                
+                // Add head position
+                qpos.Add(latestHmdPosition.x);
+                qpos.Add(latestHmdPosition.y);
+                qpos.Add(latestHmdPosition.z);
+                
+                // Add head rotation (quaternion)
+                qpos.Add(latestHmdRotation.x);
+                qpos.Add(latestHmdRotation.y);
+                qpos.Add(latestHmdRotation.z);
+                qpos.Add(latestHmdRotation.w);
+                
+                // Add left controller position
+                qpos.Add(latestLeftControllerPosition.x);
+                qpos.Add(latestLeftControllerPosition.y);
+                qpos.Add(latestLeftControllerPosition.z);
+                
+                // Add left controller rotation (quaternion)
+                qpos.Add(latestLeftControllerRotation.x);
+                qpos.Add(latestLeftControllerRotation.y);
+                qpos.Add(latestLeftControllerRotation.z);
+                qpos.Add(latestLeftControllerRotation.w);
+                
+                // Add right controller position
+                qpos.Add(latestRightControllerPosition.x);
+                qpos.Add(latestRightControllerPosition.y);
+                qpos.Add(latestRightControllerPosition.z);
+                
+                // Add right controller rotation (quaternion)
+                qpos.Add(latestRightControllerRotation.x);
+                qpos.Add(latestRightControllerRotation.y);
+                qpos.Add(latestRightControllerRotation.z);
+                qpos.Add(latestRightControllerRotation.w);
+            }
+            else
+            {
+                // Fall back to transform objects if no action has been received yet
+                
+                // Add head position
+                qpos.Add(headTransform.position.x);
+                qpos.Add(headTransform.position.y);
+                qpos.Add(headTransform.position.z);
+                
+                // Add head rotation (quaternion)
+                qpos.Add(headTransform.rotation.x);
+                qpos.Add(headTransform.rotation.y);
+                qpos.Add(headTransform.rotation.z);
+                qpos.Add(headTransform.rotation.w);
+                
+                // Add left controller position
+                qpos.Add(leftControllerTransform.position.x);
+                qpos.Add(leftControllerTransform.position.y);
+                qpos.Add(leftControllerTransform.position.z);
+                
+                // Add left controller rotation (quaternion)
+                qpos.Add(leftControllerTransform.rotation.x);
+                qpos.Add(leftControllerTransform.rotation.y);
+                qpos.Add(leftControllerTransform.rotation.z);
+                qpos.Add(leftControllerTransform.rotation.w);
+                
+                // Add right controller position
+                qpos.Add(rightControllerTransform.position.x);
+                qpos.Add(rightControllerTransform.position.y);
+                qpos.Add(rightControllerTransform.position.z);
+                
+                // Add right controller rotation (quaternion)
+                qpos.Add(rightControllerTransform.rotation.x);
+                qpos.Add(rightControllerTransform.rotation.y);
+                qpos.Add(rightControllerTransform.rotation.z);
+                qpos.Add(rightControllerTransform.rotation.w);
+            }
             
             // Add XR Origin position - defaulting to 0f as we don't have Origin data
             qpos.Add(0f);
@@ -1731,7 +1782,7 @@ namespace CLOVR.IPCClient
             texture.Apply(false); // false = don't make texture readable again (optimization)
             EndTiming("FlipTextureVertically");
         }
-        
+
         private void StoreControllerInputValues(float leftIndex, float rightIndex, float leftHand, float rightHand, 
                                               float leftThumbX, float leftThumbY, float rightThumbX, float rightThumbY)
         {
@@ -1781,6 +1832,15 @@ namespace CLOVR.IPCClient
                 // Parse right controller position and rotation
                 frame.rightControllerPosition = new Vector3(action[index++], action[index++], action[index++]);
                 frame.rightControllerRotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
+                
+                // Store the latest pose values for use in GetCurrentQPos
+                latestHmdPosition = frame.hmdPosition;
+                latestHmdRotation = frame.hmdRotation;
+                latestLeftControllerPosition = frame.leftControllerPosition;
+                latestLeftControllerRotation = frame.leftControllerRotation;
+                latestRightControllerPosition = frame.rightControllerPosition;
+                latestRightControllerRotation = frame.rightControllerRotation;
+                useLatestPoseValues = true;
                 
                 // Skip XR Origin position delta (3 values)
                 index += 3;
