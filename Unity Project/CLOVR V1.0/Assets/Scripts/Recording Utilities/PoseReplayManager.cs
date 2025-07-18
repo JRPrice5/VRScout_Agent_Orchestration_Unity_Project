@@ -1,8 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 using System.IO;
 using System;
+using System.Globalization;
 using Valve.VR;
 
 namespace XRT_OVR_Grabber
@@ -65,6 +67,30 @@ namespace XRT_OVR_Grabber
         public UnityEngine.Events.UnityEvent<bool> OnRightTriggerStateChanged;
         public UnityEngine.Events.UnityEvent<bool> OnRightGripStateChanged;
         
+        // Picture frame replay properties
+        [SerializeField]
+        [Tooltip("Directory containing picture frames captured during recording")]
+        public string pictureFrameDirectory;
+        
+        [SerializeField]
+        [Tooltip("UI RawImage component to display the picture frames")]
+        public RawImage pictureFrameDisplay;
+
+        [SerializeField]
+        private bool flipForThreeDView = true;
+        
+        // Current displayed picture timestamp
+        private string currentPictureTimestamp = "";
+        
+        // Current displayed texture (for cleanup)
+        private Texture2D currentTexture = null;
+        
+        // Timestamp offset for picture matching (in seconds)
+        private float pictureTimestampOffset = 0f;
+        
+        // Picture base date
+        private DateTime pictureBaseDate = DateTime.Now.Date;
+        
         // Current button states
         private bool currentLeftTriggerState = false;
         private bool currentLeftGripState = false;
@@ -82,6 +108,12 @@ namespace XRT_OVR_Grabber
             }
             // load pose data from csv file
             LoadPoseData(csvFilePath);
+            
+            // Calculate picture timestamp offset if picture directory is set
+            if (!string.IsNullOrEmpty(pictureFrameDirectory) && Directory.Exists(pictureFrameDirectory))
+            {
+                CalculatePictureTimestampOffset();
+            }
         }
 
         /// <summary>
@@ -497,8 +529,7 @@ namespace XRT_OVR_Grabber
             // Check if OpenVR device controller is provided and connected
             if (openVRDeviceController != null && !openVRDeviceController.IsConnectedToDriver())
             {
-                Debug.LogWarning("OpenVR device controller is not connected to the driver. Cannot start replay.");
-                return;
+                Debug.LogWarning("OpenVR device controller is not connected to the driver. Start replay without OpenVR device controller.");
             }
             // Create visualizers if needed
             CreateVisualizersIfNeeded();
@@ -717,6 +748,12 @@ namespace XRT_OVR_Grabber
             
             // Notify listeners that a pose frame was applied
             OnPoseFrameApplied?.Invoke(frame);
+            
+            // Display corresponding picture frame if enabled
+            if (pictureFrameDisplay != null && !string.IsNullOrEmpty(pictureFrameDirectory))
+            {
+                DisplayPictureFrame(frame.timeStamp);
+            }
         }
 
         /// <summary>
@@ -779,8 +816,300 @@ namespace XRT_OVR_Grabber
                 {
                     currentFrameIndex = i;
                     Debug.Log($"Seeking to frame {currentFrameIndex} at time {currentReplayTime:F2}s");
+                    
+                    // Update picture frame if enabled
+                    if (pictureFrameDisplay != null && !string.IsNullOrEmpty(pictureFrameDirectory))
+                    {
+                        DisplayPictureFrame(poseFrames[currentFrameIndex].timeStamp);
+                    }
+                    
                     return;
                 }
+            }
+        }
+        
+        /// <summary>
+        /// Displays the picture frame corresponding to the given timestamp
+        /// </summary>
+        /// <param name="timestamp">Timestamp in seconds</param>
+        public void DisplayPictureFrame(float timestamp)
+        {
+            if (pictureFrameDisplay == null || string.IsNullOrEmpty(pictureFrameDirectory))
+                return;
+                
+            // Convert timestamp to DateTime format
+            string pictureTimestamp = TimestampToDateTimeString(timestamp);
+            
+            // If we're already displaying this picture, don't reload it
+            if (pictureTimestamp == currentPictureTimestamp)
+                return;
+                
+            currentPictureTimestamp = pictureTimestamp;
+            
+            // Try to find the picture file
+            string picturePath = FindPictureFile(pictureTimestamp);
+            if (string.IsNullOrEmpty(picturePath))
+            {
+                Debug.LogWarning($"No picture found for timestamp: {pictureTimestamp}");
+                pictureFrameDisplay.texture = null;
+                return;
+            }
+            
+            // Load and display the picture
+            LoadAndDisplayPicture(picturePath);
+        }
+        
+        /// <summary>
+        /// Calculates the offset between normalized pose timestamps and picture timestamps
+        /// </summary>
+        private void CalculatePictureTimestampOffset()
+        {
+            if (poseFrames.Count == 0 || string.IsNullOrEmpty(pictureFrameDirectory) || !Directory.Exists(pictureFrameDirectory))
+                return;
+                
+            // Get all image files in the directory
+            string[] imageFiles = Directory.GetFiles(pictureFrameDirectory, "*.jpg");
+            if (imageFiles.Length == 0)
+            {
+                imageFiles = Directory.GetFiles(pictureFrameDirectory, "*.png");
+            }
+            
+            if (imageFiles.Length == 0)
+            {
+                Debug.LogWarning("No image files found in picture directory");
+                return;
+            }
+            
+            // Sort the files by name to get the earliest one
+            Array.Sort(imageFiles);
+            string firstImageFile = Path.GetFileNameWithoutExtension(imageFiles[0]);
+            
+            // Try to parse the timestamp from the filename
+            string[] parts = firstImageFile.Split('-');
+            if (parts.Length >= 7)
+            {
+                try
+                {
+                    int year = int.Parse(parts[0]);
+                    int month = int.Parse(parts[1]);
+                    int day = int.Parse(parts[2]);
+                    int hour = int.Parse(parts[3]);
+                    int minute = int.Parse(parts[4]);
+                    int second = int.Parse(parts[5]);
+                    int millisecond = int.Parse(parts[6]);
+                    
+                    // Set the picture base date
+                    pictureBaseDate = new DateTime(year, month, day, hour, minute, second, millisecond);
+                    
+                    // Since pose timestamps start from 0, we don't need an offset
+                    // The offset is implicitly handled by using the picture base date
+                    
+                    Debug.Log($"Picture base date initialized to {pictureBaseDate} from first picture");
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"Error parsing picture timestamp: {ex.Message}");
+                }
+            }
+        }
+        
+        /// <summary>
+        /// Converts a timestamp in seconds to a formatted DateTime string
+        /// </summary>
+        /// <param name="timestamp">Timestamp in seconds</param>
+        /// <returns>Formatted DateTime string (YYYY-MM-DD-HH-MM-SS-mmm)</returns>
+        private string TimestampToDateTimeString(float timestamp)
+        {
+            // Since pose timestamps are normalized to start from 0,
+            // we add the timestamp to the picture base date
+            
+            // Calculate the time components (hours, minutes, seconds from the normalized timestamp)
+            TimeSpan timeOffset = TimeSpan.FromSeconds(timestamp);
+            
+            // Add the time offset to the picture base date
+            DateTime targetTime = pictureBaseDate.Add(timeOffset);
+            
+            // Format the timestamp string
+            return $"{targetTime.Year:D4}-{targetTime.Month:D2}-{targetTime.Day:D2}-{targetTime.Hour:D2}-{targetTime.Minute:D2}-{targetTime.Second:D2}-{targetTime.Millisecond:D3}";
+        }
+        
+        /// <summary>
+        /// Finds the picture file that most closely matches the given timestamp
+        /// </summary>
+        /// <param name="timestamp">Timestamp string in format YYYY-MM-DD-HH-MM-SS-mmm</param>
+        /// <returns>Path to the picture file, or empty string if not found</returns>
+        private string FindPictureFile(string timestamp)
+        {
+            if (!Directory.Exists(pictureFrameDirectory))
+            {
+                Debug.LogError($"Picture directory does not exist: {pictureFrameDirectory}");
+                return string.Empty;
+            }
+            
+            // Try to find an exact match first
+            string[] imageFiles = Directory.GetFiles(pictureFrameDirectory, $"{timestamp}.*");
+            if (imageFiles.Length > 0)
+            {
+                return imageFiles[0];
+            }
+            
+            // If no exact match, find the closest timestamp
+            imageFiles = Directory.GetFiles(pictureFrameDirectory, "*.jpg");
+            if (imageFiles.Length == 0)
+            {
+                imageFiles = Directory.GetFiles(pictureFrameDirectory, "*.png");
+            }
+            
+            if (imageFiles.Length == 0)
+            {
+                Debug.LogWarning($"No image files found in directory: {pictureFrameDirectory}");
+                return string.Empty;
+            }
+            
+            // Parse the timestamp from the filename
+            DateTime targetTime;
+            if (!TryParseTimestamp(timestamp, out targetTime))
+            {
+                Debug.LogError($"Failed to parse timestamp: {timestamp}");
+                return string.Empty;
+            }
+            
+            // Find the closest match
+            string closestFile = string.Empty;
+            TimeSpan closestDiff = TimeSpan.MaxValue;
+            
+            foreach (string file in imageFiles)
+            {
+                string fileName = Path.GetFileNameWithoutExtension(file);
+                DateTime fileTime;
+                
+                if (TryParseTimestamp(fileName, out fileTime))
+                {
+                    TimeSpan diff = targetTime - fileTime;
+                    if (diff.Duration() < closestDiff.Duration())
+                    {
+                        closestDiff = diff;
+                        closestFile = file;
+                    }
+                }
+            }
+            
+            return closestFile;
+        }
+        
+        /// <summary>
+        /// Tries to parse a timestamp string into a DateTime
+        /// </summary>
+        /// <param name="timestamp">Timestamp string in format YYYY-MM-DD-HH-MM-SS-mmm</param>
+        /// <param name="result">Resulting DateTime if successful</param>
+        /// <returns>True if parsing was successful</returns>
+        private bool TryParseTimestamp(string timestamp, out DateTime result)
+        {
+            result = DateTime.MinValue;
+            
+            string[] parts = timestamp.Split('-');
+            if (parts.Length != 7)
+                return false;
+                
+            try
+            {
+                int year = int.Parse(parts[0]);
+                int month = int.Parse(parts[1]);
+                int day = int.Parse(parts[2]);
+                int hour = int.Parse(parts[3]);
+                int minute = int.Parse(parts[4]);
+                int second = int.Parse(parts[5]);
+                int millisecond = int.Parse(parts[6]);
+                
+                result = new DateTime(year, month, day, hour, minute, second, millisecond);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error parsing timestamp {timestamp}: {ex.Message}");
+                return false;
+            }
+        }
+        
+        /// <summary>
+        /// Loads and displays a picture from the given file path
+        /// </summary>
+        /// <param name="filePath">Path to the picture file</param>
+        private void LoadAndDisplayPicture(string filePath)
+        {
+            try
+            {
+                // Clean up previous texture to avoid memory leaks
+                if (currentTexture != null)
+                {
+                    Destroy(currentTexture);
+                    currentTexture = null;
+                }
+                
+                // Load the image data directly from file
+                byte[] fileData = File.ReadAllBytes(filePath);
+                
+                // Create and load the texture
+                Texture2D texture = new Texture2D(2, 2);
+                if (texture.LoadImage(fileData))
+                {
+                    // Flip the texture vertically
+                    if (flipForThreeDView)
+                    {
+                        FlipTextureVertically(texture);
+                    }
+                    // Store reference and display the texture
+                    currentTexture = texture;
+                    pictureFrameDisplay.texture = texture;
+                }
+                else
+                {
+                    Debug.LogError($"Failed to load image data: {filePath}");
+                    pictureFrameDisplay.texture = null;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Error loading texture: {ex.Message}");
+                pictureFrameDisplay.texture = null;
+            }
+        }
+
+        private void FlipTextureVertically(Texture2D texture)
+        {
+            Color32[] pixels = texture.GetPixels32();
+            int width = texture.width;
+            int height = texture.height;
+            int halfHeight = height / 2;
+            
+            // Only iterate through half the height, swapping top and bottom pixels in-place
+            for (int y = 0; y < halfHeight; y++)
+            {
+                int topRowStart = y * width;
+                int bottomRowStart = (height - y - 1) * width;
+                
+                for (int x = 0; x < width; x++)
+                {
+                    Color32 temp = pixels[topRowStart + x];
+                    pixels[topRowStart + x] = pixels[bottomRowStart + x];
+                    pixels[bottomRowStart + x] = temp;
+                }
+            }
+            
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+        }
+
+        /// <summary>
+        /// Called when the object is destroyed
+        /// </summary>
+        private void OnDestroy()
+        {
+            // Clean up current texture if any
+            if (currentTexture != null)
+            {
+                Destroy(currentTexture);
+                currentTexture = null;
             }
         }
     }
