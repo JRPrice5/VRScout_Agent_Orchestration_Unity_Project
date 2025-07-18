@@ -565,8 +565,8 @@ namespace OVRT
                 // Generate a synchronized timestamp for both pose and picture
                 string timeStamp = DateTime.UtcNow.ToString("yyyy-MM-dd-HH-mm-ss-fff");
                 
-                // Take picture with each pose update when recording is enabled
-                if (loggingManager.isRecording && !loggingManager.pauseRecording && loggingManager.enablePictureCapture)
+                // Take picture with each pose update when recording is enabled and pose is ready to be recorded. 
+                if (loggingManager.isRecording && !loggingManager.pauseRecording && loggingManager.enablePictureCapture && loggingManager.recordingSuccess)
                 {
                     // Save textures based on the selected eye recording mode
                     switch (eyeRecordingMode)
