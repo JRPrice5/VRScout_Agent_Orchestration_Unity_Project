@@ -893,7 +893,7 @@ public class OpenVRDeviceController : MonoBehaviour
             // Apply left controller button states
             // send analog values in real time
           
-            SendControllerAnalogValues(true, frame.leftTriggerState ? 1.0f : 0.0f, frame.leftGripState ? 1.0f : 0.0f);
+            SendControllerAnalogValues(true, frame.leftTriggerValue, frame.leftGripValue);
             
             // Apply right controller pose using transform
             rightControllerTransform.position = frame.rightControllerPosition;
@@ -901,7 +901,7 @@ public class OpenVRDeviceController : MonoBehaviour
             SendControllerPose(rightControllerTransform, false, true); // Transform Unity pose to OpenVR pose
             
             // Apply right controller button states
-            SendControllerAnalogValues(false, frame.rightTriggerState ? 1.0f : 0.0f, frame.rightGripState ? 1.0f : 0.0f);
+            SendControllerAnalogValues(false, frame.rightTriggerValue, frame.rightGripValue);
         }
         catch (Exception e)
         {

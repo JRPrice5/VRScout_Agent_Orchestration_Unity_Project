@@ -1875,10 +1875,10 @@ namespace CLOVR.IPCClient
                     float rightThumbstickY = action[index++];
                     
                     // Set button states (true if value > 0.5)
-                    frame.leftTriggerState = leftIndexTrigger > 0.005f;
-                    frame.leftGripState = leftHandTrigger > 0.5f;
-                    frame.rightTriggerState = rightIndexTrigger > 0.005f;
-                    frame.rightGripState = rightHandTrigger > 0.5f;
+                    frame.leftTriggerValue = leftIndexTrigger;
+                    frame.leftGripValue = leftHandTrigger;
+                    frame.rightTriggerValue = rightIndexTrigger;
+                    frame.rightGripValue = rightHandTrigger;
                     // log button states
                     UnityEngine.Debug.Log($"Left Index Trigger: {leftIndexTrigger}, Left Hand Trigger: {leftHandTrigger}, Right Index Trigger: {rightIndexTrigger}, Right Hand Trigger: {rightHandTrigger}");
                     // Store these values for use in GetCurrentQPos
