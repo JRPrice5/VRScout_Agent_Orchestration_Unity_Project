@@ -21,6 +21,25 @@ public class OpenVRDeviceController : MonoBehaviour
     
     [Tooltip("Transform that represents the right controller position and rotation")]
     public Transform rightControllerTransform;
+    
+    [Header("Preset Transforms")]
+    [Tooltip("Preset position for HMD to reset to (initialized from editor transform)")]
+    public Vector3 hmdPresetPosition;
+    
+    [Tooltip("Preset rotation for HMD to reset to (initialized from editor transform)")]
+    public Vector3 hmdPresetRotation;
+    
+    [Tooltip("Preset position for left controller to reset to (initialized from editor transform)")]
+    public Vector3 leftControllerPresetPosition;
+    
+    [Tooltip("Preset rotation for left controller to reset to (initialized from editor transform)")]
+    public Vector3 leftControllerPresetRotation;
+    
+    [Tooltip("Preset position for right controller to reset to (initialized from editor transform)")]
+    public Vector3 rightControllerPresetPosition;
+    
+    [Tooltip("Preset rotation for right controller to reset to (initialized from editor transform)")]
+    public Vector3 rightControllerPresetRotation;
 
     [Header("Connection Settings")]
     [Tooltip("Name of the pipe to connect to")]
@@ -87,6 +106,9 @@ public class OpenVRDeviceController : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
+        // Save initial transforms as presets
+        SaveCurrentTransformsAsPresets();
+        
         // Apply frame rate limit if specified
         if (maxFrameRate > 0)
         {
@@ -98,6 +120,43 @@ public class OpenVRDeviceController : MonoBehaviour
         connectionThread = new Thread(ConnectionThreadFunction);
         connectionThread.IsBackground = true;
         connectionThread.Start();
+    }
+    
+    /// <summary>
+    /// Save the current transforms as presets
+    /// </summary>
+    private void SaveCurrentTransformsAsPresets()
+    {
+        try
+        {
+            // Save HMD transform
+            if (hmdTransform != null)
+            {
+                hmdPresetPosition = hmdTransform.position;
+                hmdPresetRotation = hmdTransform.rotation.eulerAngles;
+                LogDebug("Saved HMD transform as preset");
+            }
+            
+            // Save left controller transform
+            if (leftControllerTransform != null)
+            {
+                leftControllerPresetPosition = leftControllerTransform.position;
+                leftControllerPresetRotation = leftControllerTransform.rotation.eulerAngles;
+                LogDebug("Saved left controller transform as preset");
+            }
+            
+            // Save right controller transform
+            if (rightControllerTransform != null)
+            {
+                rightControllerPresetPosition = rightControllerTransform.position;
+                rightControllerPresetRotation = rightControllerTransform.rotation.eulerAngles;
+                LogDebug("Saved right controller transform as preset");
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[OpenVRDeviceController] Error saving transforms as presets: {e.Message}");
+        }
     }
 
     // Update is called once per frame
@@ -385,7 +444,7 @@ public class OpenVRDeviceController : MonoBehaviour
             // Send message
             pipeWriter.WriteLine(json);
             pipeWriter.Flush(); // Ensure the message is sent immediately
-            LogDebug($"Sent button state: {json}");
+            // LogDebug($"Sent button state: {json}");
         }
         catch (Exception e)
         {
@@ -865,6 +924,46 @@ public class OpenVRDeviceController : MonoBehaviour
     public bool IsConnectedToDriver()
     {
         return isConnected;
+    }
+    
+    /// <summary>
+    /// Reset all transforms (HMD and controllers) to their preset positions and rotations
+    /// </summary>
+    public void ResetTransformsToPreset()
+    {
+        try
+        {
+            // Reset HMD transform
+            if (hmdTransform != null)
+            {
+                hmdTransform.position = hmdPresetPosition;
+                hmdTransform.rotation = Quaternion.Euler(hmdPresetRotation);
+                SendHMDPose(hmdTransform, true);
+                LogDebug("Reset HMD to preset position and rotation");
+            }
+            
+            // Reset left controller transform
+            if (leftControllerTransform != null)
+            {
+                leftControllerTransform.position = leftControllerPresetPosition;
+                leftControllerTransform.rotation = Quaternion.Euler(leftControllerPresetRotation);
+                SendControllerPose(leftControllerTransform, true, true);
+                LogDebug("Reset left controller to preset position and rotation");
+            }
+            
+            // Reset right controller transform
+            if (rightControllerTransform != null)
+            {
+                rightControllerTransform.position = rightControllerPresetPosition;
+                rightControllerTransform.rotation = Quaternion.Euler(rightControllerPresetRotation);
+                SendControllerPose(rightControllerTransform, false, true);
+                LogDebug("Reset right controller to preset position and rotation");
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[OpenVRDeviceController] Error resetting transforms to preset: {e.Message}");
+        }
     }
     
     /// <summary>

@@ -25,6 +25,9 @@ namespace CLOVR.IPCClient
         
         [Tooltip("Key to toggle automatic pose updates in OpenVRDeviceController")]
         [SerializeField] private KeyCode toggleAutomaticUpdatesKey = KeyCode.F3;
+        
+        [Tooltip("Key to reset transforms to preset positions and rotations")]
+        [SerializeField] private KeyCode resetTransformsKey = KeyCode.F4;
 
         [Header("Status")]
         [SerializeField] private bool showDebugLogs = true;
@@ -50,6 +53,7 @@ namespace CLOVR.IPCClient
             LogDebug($"Press {startConnectionKey} to start connection");
             LogDebug($"Press {stopConnectionKey} to stop connection");
             LogDebug($"Press {toggleAutomaticUpdatesKey} to toggle automatic updates");
+            LogDebug($"Press {resetTransformsKey} to reset transforms to preset positions");
         }
 
         private void Update()
@@ -70,6 +74,12 @@ namespace CLOVR.IPCClient
             if (Input.GetKeyDown(toggleAutomaticUpdatesKey))
             {
                 ToggleAutomaticUpdates();
+            }
+            
+            // Check for reset transforms key
+            if (Input.GetKeyDown(resetTransformsKey))
+            {
+                ResetTransforms();
             }
         }
 
@@ -109,6 +119,15 @@ namespace CLOVR.IPCClient
         {
             deviceController.enableAutomaticUpdates = !deviceController.enableAutomaticUpdates;
             LogDebug($"Toggled automatic updates: {(deviceController.enableAutomaticUpdates ? "Enabled" : "Disabled")}");
+        }
+
+        /// <summary>
+        /// Reset HMD and controller transforms to their preset positions and rotations
+        /// </summary>
+        public void ResetTransforms()
+        {
+            deviceController.ResetTransformsToPreset();
+            LogDebug("Reset all transforms to preset positions and rotations");
         }
 
         /// <summary>
