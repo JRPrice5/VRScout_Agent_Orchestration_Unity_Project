@@ -1874,7 +1874,7 @@ namespace CLOVR.IPCClient
                     float rightThumbstickX = action[index++];
                     float rightThumbstickY = action[index++];
                     
-                    // Set button states (true if value > 0.5)
+                    // Set button states
                     frame.leftTriggerValue = leftIndexTrigger;
                     frame.leftGripValue = leftHandTrigger;
                     frame.rightTriggerValue = rightIndexTrigger;
@@ -1918,6 +1918,31 @@ namespace CLOVR.IPCClient
         {
             shouldReconnect = false;
             DisconnectFromServer();
+            
+            // Clear stored controller input values
+            leftIndexTrigger = 0f;
+            rightIndexTrigger = 0f;
+            leftHandTrigger = 0f;
+            rightHandTrigger = 0f;
+            leftThumbstickX = 0f;
+            leftThumbstickY = 0f;
+            rightThumbstickX = 0f;
+            rightThumbstickY = 0f;
+            
+            // Clear stored pose values
+            latestHmdPosition = Vector3.zero;
+            latestHmdRotation = Quaternion.identity;
+            latestLeftControllerPosition = Vector3.zero;
+            latestLeftControllerRotation = Quaternion.identity;
+            latestRightControllerPosition = Vector3.zero;
+            latestRightControllerRotation = Quaternion.identity;
+            useLatestPoseValues = false;
+            
+            // Clear action queue
+            lock (lockObject)
+            {
+                actionQueue.Clear();
+            }
         }
 
         /// <summary>
