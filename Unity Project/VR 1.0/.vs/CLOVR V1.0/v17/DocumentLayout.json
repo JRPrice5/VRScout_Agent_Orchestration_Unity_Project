@@ -1,0 +1,133 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|d:\\c-project\\clovr\\unity project\\clovr v1.0\\assets\\scripts\\ipcclient\\inferenceposeclient.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|solutionrelative:assets\\scripts\\ipcclient\\inferenceposeclient.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\assets\\ovrlay\\scripts\\unity_steamvr_handler.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|solutionrelative:assets\\ovrlay\\scripts\\unity_steamvr_handler.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\assets\\scripts\\recording utilities\\loggingmanagerapi.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|solutionrelative:assets\\scripts\\recording utilities\\loggingmanagerapi.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\assets\\ovrlay\\scripts\\openvr tracking\\runtime\\ovrt\\ovrt_manager.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|solutionrelative:assets\\ovrlay\\scripts\\openvr tracking\\runtime\\ovrt\\ovrt_manager.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\assets\\scripts\\steamvrwrapper2.0\\steamvr2input.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|solutionrelative:assets\\scripts\\steamvrwrapper2.0\\steamvr2input.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\assets\\scripts\\ipcclient\\openvrdevicecontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|solutionrelative:assets\\scripts\\ipcclient\\openvrdevicecontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\assets\\scripts\\recording utilities\\virtualdeviceposemanager.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{DF19458D-AEEC-D225-B998-0FF1C6B8C4EF}|Assembly-CSharp.csproj|solutionrelative:assets\\scripts\\recording utilities\\virtualdeviceposemanager.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 1,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "Unity_SteamVR_Handler.cs",
+              "DocumentMoniker": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\OVRLay\\Scripts\\Unity_SteamVR_Handler.cs",
+              "RelativeDocumentMoniker": "Assets\\OVRLay\\Scripts\\Unity_SteamVR_Handler.cs",
+              "ToolTip": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\OVRLay\\Scripts\\Unity_SteamVR_Handler.cs",
+              "RelativeToolTip": "Assets\\OVRLay\\Scripts\\Unity_SteamVR_Handler.cs",
+              "ViewState": "AQIAAK0AAAAAAAAAAABIwLQAAAAfAAAA",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2025-07-15T11:34:11.215Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "InferencePoseClient.cs",
+              "DocumentMoniker": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\Scripts\\IPCClient\\InferencePoseClient.cs",
+              "RelativeDocumentMoniker": "Assets\\Scripts\\IPCClient\\InferencePoseClient.cs",
+              "ToolTip": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\Scripts\\IPCClient\\InferencePoseClient.cs",
+              "RelativeToolTip": "Assets\\Scripts\\IPCClient\\InferencePoseClient.cs",
+              "ViewState": "AQIAAG8EAAAAAAAAAAAcwIMEAAANAAAA",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2025-07-15T11:20:35.676Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 4,
+              "Title": "SteamVR2Input.cs",
+              "DocumentMoniker": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\Scripts\\SteamVRWrapper2.0\\SteamVR2Input.cs",
+              "RelativeDocumentMoniker": "Assets\\Scripts\\SteamVRWrapper2.0\\SteamVR2Input.cs",
+              "ToolTip": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\Scripts\\SteamVRWrapper2.0\\SteamVR2Input.cs",
+              "RelativeToolTip": "Assets\\Scripts\\SteamVRWrapper2.0\\SteamVR2Input.cs",
+              "ViewState": "AQIAAKsBAAAAAAAAAAAowLsBAAAmAAAA",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2025-07-11T22:58:02.061Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "OVRT_Manager.cs",
+              "DocumentMoniker": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\OVRLay\\Scripts\\OpenVR Tracking\\Runtime\\OVRT\\OVRT_Manager.cs",
+              "RelativeDocumentMoniker": "Assets\\OVRLay\\Scripts\\OpenVR Tracking\\Runtime\\OVRT\\OVRT_Manager.cs",
+              "ToolTip": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\OVRLay\\Scripts\\OpenVR Tracking\\Runtime\\OVRT\\OVRT_Manager.cs",
+              "RelativeToolTip": "Assets\\OVRLay\\Scripts\\OpenVR Tracking\\Runtime\\OVRT\\OVRT_Manager.cs",
+              "ViewState": "AQIAAAYEAAAAAAAAAAAowBIEAAAsAAAA",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2025-07-11T10:12:02.646Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "LoggingManagerAPI.cs",
+              "DocumentMoniker": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\Scripts\\Recording Utilities\\LoggingManagerAPI.cs",
+              "RelativeDocumentMoniker": "Assets\\Scripts\\Recording Utilities\\LoggingManagerAPI.cs",
+              "ToolTip": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\Scripts\\Recording Utilities\\LoggingManagerAPI.cs",
+              "RelativeToolTip": "Assets\\Scripts\\Recording Utilities\\LoggingManagerAPI.cs",
+              "ViewState": "AQIAAD8AAAAAAAAAAAAowEoAAAAVAAAA",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2025-07-06T01:53:35.911Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 5,
+              "Title": "OpenVRDeviceController.cs",
+              "DocumentMoniker": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\Scripts\\IPCClient\\OpenVRDeviceController.cs",
+              "RelativeDocumentMoniker": "Assets\\Scripts\\IPCClient\\OpenVRDeviceController.cs",
+              "ToolTip": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\Scripts\\IPCClient\\OpenVRDeviceController.cs",
+              "RelativeToolTip": "Assets\\Scripts\\IPCClient\\OpenVRDeviceController.cs",
+              "ViewState": "AQIAABIAAAAAAAAAAAAowB0AAAAuAAAA",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2025-07-09T06:03:59.053Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 6,
+              "Title": "VirtualDevicePoseManager.cs",
+              "DocumentMoniker": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\Scripts\\Recording Utilities\\VirtualDevicePoseManager.cs",
+              "RelativeDocumentMoniker": "Assets\\Scripts\\Recording Utilities\\VirtualDevicePoseManager.cs",
+              "ToolTip": "D:\\C-Project\\clovr\\Unity Project\\CLOVR V1.0\\Assets\\Scripts\\Recording Utilities\\VirtualDevicePoseManager.cs",
+              "RelativeToolTip": "Assets\\Scripts\\Recording Utilities\\VirtualDevicePoseManager.cs",
+              "ViewState": "AQIAAJ4AAAAAAAAAAABQwPwAAAAIAAAA",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2025-07-06T10:52:27.759Z"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
