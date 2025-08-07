@@ -202,6 +202,12 @@ namespace CLOVR.IPCClient
         private float rightThumbstickX = 0f;
         private float rightThumbstickY = 0f;
         
+        // Previous controller input values (for detecting increases)
+        // private float prevLeftIndexTrigger = 0f;
+        // private float prevRightIndexTrigger = 0f;
+        // private float prevLeftHandTrigger = 0f;
+        // private float prevRightHandTrigger = 0f;
+        
         // Latest HMD and controller positions and rotations (stored from received actions)
         private Vector3 latestHmdPosition = Vector3.zero;
         private Quaternion latestHmdRotation = Quaternion.identity;
@@ -1874,11 +1880,30 @@ namespace CLOVR.IPCClient
                     float rightThumbstickX = action[index++];
                     float rightThumbstickY = action[index++];
                     
-                    // Set button states
-                    frame.leftTriggerValue = leftIndexTrigger;
-                    frame.leftGripValue = leftHandTrigger;
-                    frame.rightTriggerValue = rightIndexTrigger;
-                    frame.rightGripValue = rightHandTrigger;
+                    // Set button values
+                    // frame.leftTriggerValue = leftIndexTrigger;
+                    // frame.leftGripValue = leftHandTrigger;
+                    // frame.rightTriggerValue = rightIndexTrigger;
+                    // frame.rightGripValue = rightHandTrigger;
+                    
+                    // Set button states to true if the received sigmoid value
+                    frame.leftTriggerState = leftIndexTrigger > 0.5f;
+                    frame.leftGripState = leftHandTrigger > 0.5f;
+                    frame.rightTriggerState = rightIndexTrigger > 0.5f;
+                    frame.rightGripState = rightHandTrigger > 0.5f;
+                    
+                    // Store current values as previous for next comparison
+                    // prevLeftIndexTrigger = leftIndexTrigger;
+                    // prevRightIndexTrigger = rightIndexTrigger;
+                    // prevLeftHandTrigger = leftHandTrigger;
+                    // prevRightHandTrigger = rightHandTrigger;
+                    
+                    // Update button states
+                    leftIndexTrigger = frame.leftTriggerState ? 1.0f : 0.0f;
+                    leftHandTrigger = frame.leftGripState ? 1.0f : 0.0f;
+                    rightIndexTrigger = frame.rightTriggerState ? 1.0f : 0.0f;
+                    rightHandTrigger = frame.rightGripState ? 1.0f : 0.0f;
+
                     // log button states
                     UnityEngine.Debug.Log($"Left Index Trigger: {leftIndexTrigger}, Left Hand Trigger: {leftHandTrigger}, Right Index Trigger: {rightIndexTrigger}, Right Hand Trigger: {rightHandTrigger}");
                     // Store these values for use in GetCurrentQPos

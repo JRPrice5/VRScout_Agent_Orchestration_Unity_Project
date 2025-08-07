@@ -1130,6 +1130,12 @@ MonoBehaviour:
   hmdTransform: {fileID: 164483984}
   leftControllerTransform: {fileID: 1295650898}
   rightControllerTransform: {fileID: 811000110}
+  hmdPresetPosition: {x: 0, y: 0, z: 0}
+  hmdPresetRotation: {x: 0, y: 0, z: 0}
+  leftControllerPresetPosition: {x: 0, y: 0, z: 0}
+  leftControllerPresetRotation: {x: 0, y: 0, z: 0}
+  rightControllerPresetPosition: {x: 0, y: 0, z: 0}
+  rightControllerPresetRotation: {x: 0, y: 0, z: 0}
   pipeName: VirtualDevicesControlPipe
   updateInterval: 0.0111
   maxFrameRate: 90
@@ -1152,7 +1158,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   enablePerformanceLogging: 0
   performanceLogInterval: 5
-  serverIP: 192.168.0.8
+  serverIP: 192.168.0.9
   serverPort: 5556
   connectionRetryInterval: 5
   jpgQuality: 95
@@ -1186,6 +1192,7 @@ MonoBehaviour:
   startConnectionKey: 282
   stopConnectionKey: 283
   toggleAutomaticUpdatesKey: 284
+  resetTransformsKey: 285
   showDebugLogs: 1
 --- !u!114 &1859578389
 MonoBehaviour:
