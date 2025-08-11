@@ -1158,7 +1158,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   enablePerformanceLogging: 0
   performanceLogInterval: 5
-  serverIP: 192.168.0.9
+  serverIP: 192.168.0.12
   serverPort: 5556
   connectionRetryInterval: 5
   jpgQuality: 95
@@ -1175,6 +1175,8 @@ MonoBehaviour:
   headTransform: {fileID: 164483984}
   leftControllerTransform: {fileID: 1295650898}
   rightControllerTransform: {fileID: 811000110}
+  pressThreshold: 0.5
+  releaseThreshold: 0.4
 --- !u!114 &1859578388
 MonoBehaviour:
   m_ObjectHideFlags: 0
