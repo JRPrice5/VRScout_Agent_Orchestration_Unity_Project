@@ -161,6 +161,9 @@ namespace CLOVR.IPCClient
         [SerializeField] private float pressThreshold = 0.5f;
         [SerializeField] private float releaseThreshold = 0.4f;
 
+        [Header("Communication Timeout Auto-Stop switch")]
+        [SerializeField] private bool autoStop = true;
+
         // Socket and connection variables
         private TcpClient client;
         private NetworkStream stream;
@@ -175,13 +178,15 @@ namespace CLOVR.IPCClient
         public string ServerIP => serverIP;
         public int ServerPort => serverPort;
 
-        // Action data received from Python
-        private float[] latestAction;
+        // Flag if any Action data received from Python
+        private bool actionReceived = false;
 
         // Timestep synchronization
         private int clientTimestep = 0;
         private Dictionary<int, float[]> actionQueue = new Dictionary<int, float[]>();
         private int maxQueueSize = 10; // Limit queue size to prevent memory issues
+        // Track the latest timestep present in the action queue for O(1) retrieval
+        private int latestTimestepInQueue = int.MinValue;
 
         // Status properties
         public bool IsConnected 
@@ -191,6 +196,7 @@ namespace CLOVR.IPCClient
             { 
                 shouldReconnect = value;
                 isConnected = value;
+                actionReceived = false;
             }
         }
         public int CurrentTimestep => clientTimestep;
@@ -356,17 +362,23 @@ namespace CLOVR.IPCClient
                 bool actionApplied = false;
                 lock (lockObject)
                 {
-                    // Check if we have an action for the current timestep in the queue
-                    if (actionQueue.ContainsKey(clientTimestep))
+                    // Apply the latest available action (highest timestep) using tracked max
+                    if (actionQueue.Count > 0 && latestTimestepInQueue != int.MinValue)
                     {
-                        ApplyAction(actionQueue[clientTimestep]);
-                        UnityEngine.Debug.Log($"Applied action for timestep {clientTimestep}");
-                        
-                        actionQueue.Remove(clientTimestep); // Remove used action
-                        // Increment client timestep
-                        clientTimestep++;
+                        int latestTimestep = latestTimestepInQueue;
+
+                        ApplyAction(actionQueue[latestTimestep]);
+                        UnityEngine.Debug.Log($"Applied latest action for timestep {latestTimestep}");
+
+                        // Drop all queued (older) actions as they are now stale
+                        actionQueue.Clear();
+                        latestTimestepInQueue = int.MinValue;
+
+                        // Advance client timestep to one past the applied action
+                        clientTimestep = latestTimestep + 1;
                         // Flag that we applied an action this update
                         actionApplied = true;
+                        actionReceived = true;
                     }
                 }
 
@@ -398,6 +410,14 @@ namespace CLOVR.IPCClient
                         // After maxUpdatesBetweenSends updates without an action, retry sending state
                         if (updatesSinceLastAction >= maxUpdatesBetweenSends)
                         {
+                            // If autoStop is enabled, set isConnected to false to stop sending state
+                            if (autoStop && actionReceived)
+                            {
+                                shouldReconnect = false;
+                                isConnected = false;
+                                actionReceived = false;
+                            }
+
                             // Use either synchronous or asynchronous processing based on settings
                             if (useAsyncProcessing)
                             {
@@ -407,7 +427,7 @@ namespace CLOVR.IPCClient
                             {
                                 SendStateToServer();
                             }
-                            
+                            UnityEngine.Debug.Log($"IsConnected: {isConnected}");
                             UnityEngine.Debug.Log($"Retry sending state after {maxUpdatesBetweenSends} updates without action");
                             updatesSinceLastAction = 0; // Reset counter after retry
                         }
@@ -434,6 +454,7 @@ namespace CLOVR.IPCClient
                     {
                         stream = client.GetStream();
                         isConnected = true;
+                        actionReceived = false;
                     }
                     
                     UnityEngine.Debug.Log("Connected to inference server!");
@@ -598,6 +619,12 @@ namespace CLOVR.IPCClient
                     {
                         // Add the action to the queue with its timestep
                         actionQueue[actionData.timestep] = actionData.action;
+                        UnityEngine.Debug.Log($"Added action for timestep {actionData.timestep}");
+                        // Update tracked latest timestep
+                        if (actionData.timestep > latestTimestepInQueue)
+                        {
+                            latestTimestepInQueue = actionData.timestep;
+                        }
                         
                         // Limit queue size by removing oldest entries if needed
                         if (actionQueue.Count > maxQueueSize)
@@ -610,7 +637,7 @@ namespace CLOVR.IPCClient
                                     oldestTimestep = timestep;
                                 }
                             }
-                            actionQueue.Remove(oldestTimestep);
+                            actionQueue.Remove(oldestTimestep); // TODO: see if we can use more efficient removal
                         }
                     }
                 }
@@ -2021,6 +2048,7 @@ namespace CLOVR.IPCClient
             lock (lockObject)
             {
                 actionQueue.Clear();
+                latestTimestepInQueue = int.MinValue;
             }
         }
 
@@ -2033,6 +2061,7 @@ namespace CLOVR.IPCClient
             {
                 clientTimestep = 0;
                 actionQueue.Clear();
+                latestTimestepInQueue = int.MinValue;
             }
         }
 

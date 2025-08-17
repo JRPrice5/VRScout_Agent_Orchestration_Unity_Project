@@ -1158,7 +1158,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   enablePerformanceLogging: 0
   performanceLogInterval: 5
-  serverIP: 192.168.0.14
+  serverIP: 192.168.0.5
   serverPort: 5556
   connectionRetryInterval: 5
   jpgQuality: 95

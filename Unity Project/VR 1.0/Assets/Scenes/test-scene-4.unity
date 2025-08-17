@@ -1092,6 +1092,7 @@ GameObject:
   - component: {fileID: 1859578386}
   - component: {fileID: 1859578387}
   - component: {fileID: 1859578388}
+  - component: {fileID: 1859578390}
   - component: {fileID: 1859578389}
   m_Layer: 0
   m_Name: VDeviceController
@@ -1158,7 +1159,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   enablePerformanceLogging: 0
   performanceLogInterval: 5
-  serverIP: 192.168.0.12
+  serverIP: 192.168.0.18
   serverPort: 5556
   connectionRetryInterval: 5
   jpgQuality: 95
@@ -1168,8 +1169,8 @@ MonoBehaviour:
   enableTextureCompression: 1
   useAsyncGPUReadback: 0
   useAsyncProcessing: 0
-  targetFrameRate: 50
-  updateInterval: 0.02
+  targetFrameRate: 30
+  updateInterval: 0.03
   maxUpdatesBetweenSends: 3
   deviceController: {fileID: 1859578386}
   headTransform: {fileID: 164483984}
@@ -1219,3 +1220,25 @@ MonoBehaviour:
   episodeEndTimeout: 2
   showDebugLogs: 1
   showRewardGUI: 1
+--- !u!114 &1859578390
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859578383}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7dfa8486c1c7a3b4db8b61913b70a949, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  host: 127.0.0.1
+  port: 5557
+  useSharedStream: 1
+  showGUI: 1
+  guiRect:
+    serializedVersion: 2
+    x: 20
+    y: 20
+    width: 260
+    height: 120

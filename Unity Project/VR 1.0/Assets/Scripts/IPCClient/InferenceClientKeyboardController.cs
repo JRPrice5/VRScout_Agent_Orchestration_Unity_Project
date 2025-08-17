@@ -1,5 +1,6 @@
 using UnityEngine;
 using CLOVR.IPCClient;
+using System.Collections;
 
 namespace CLOVR.IPCClient
 {
@@ -29,6 +30,12 @@ namespace CLOVR.IPCClient
         [Tooltip("Key to reset transforms to preset positions and rotations")]
         [SerializeField] private KeyCode resetTransformsKey = KeyCode.F4;
 
+        [Tooltip("Key to resume training: holds A button for 0.1s then resumes inference connection")]
+        [SerializeField] private KeyCode resumeTrainingKey = KeyCode.F5;
+
+        [Tooltip("If true, use LEFT controller for the A button press; otherwise use RIGHT controller")]
+        [SerializeField] private bool resumeOnLeftController = false;
+
         [Header("Status")]
         [SerializeField] private bool showDebugLogs = true;
 
@@ -54,6 +61,7 @@ namespace CLOVR.IPCClient
             LogDebug($"Press {stopConnectionKey} to stop connection");
             LogDebug($"Press {toggleAutomaticUpdatesKey} to toggle automatic updates");
             LogDebug($"Press {resetTransformsKey} to reset transforms to preset positions");
+            LogDebug($"Press {resumeTrainingKey} to resume training (A button hold 0.1s on {(resumeOnLeftController ? "LEFT" : "RIGHT")} controller)");
         }
 
         private void Update()
@@ -80,6 +88,12 @@ namespace CLOVR.IPCClient
             if (Input.GetKeyDown(resetTransformsKey))
             {
                 ResetTransforms();
+            }
+
+            // Check for resume training key
+            if (Input.GetKeyDown(resumeTrainingKey))
+            {
+                ResumeTraining();
             }
         }
 
@@ -110,6 +124,27 @@ namespace CLOVR.IPCClient
             // Enable automatic updates in OpenVRDeviceController
             deviceController.enableAutomaticUpdates = true;
             LogDebug("Enabled automatic updates in OpenVRDeviceController");
+        }
+
+        /// <summary>
+        /// Resume training: hold A button for 0.1s, then set inference connection as active
+        /// </summary>
+        public void ResumeTraining()
+        {
+            StartCoroutine(HoldAButtonThenResume());
+        }
+
+        private IEnumerator HoldAButtonThenResume()
+        {
+            // Press and hold A button
+            deviceController.SetAButtonClick(resumeOnLeftController, true);
+            yield return new WaitForSeconds(0.1f);
+            // Release A button
+            deviceController.SetAButtonClick(resumeOnLeftController, false);
+
+            // Mark inference client as connected
+            inferenceClient.IsConnected = true;
+            LogDebug("Resume training triggered: A button held for 0.1s and inference marked connected");
         }
 
         /// <summary>
