@@ -213,14 +213,14 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 164483980}
-  m_LocalRotation: {x: -0.043020796, y: -0.026341029, z: 0.0070871064, w: 0.9987018}
-  m_LocalPosition: {x: -0.001292035, y: 1.66988, z: 0.008814901}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 1.55, z: 0}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_RootOrder: 6
-  m_LocalEulerAnglesHint: {x: -4.908, y: -3.062, z: 0.944}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!54 &164483985
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -763,14 +763,14 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 811000105}
-  m_LocalRotation: {x: -0.10661622, y: -0.07647395, z: 0.3206589, w: 0.9380632}
-  m_LocalPosition: {x: 0.2005779, y: 0.8859498, z: 0.1376363}
+  m_LocalRotation: {x: -0.10665355, y: -0.07642189, z: 0.32020083, w: 0.93821967}
+  m_LocalPosition: {x: 0.237, y: 0.8859498, z: 0.1376363}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_RootOrder: 8
-  m_LocalEulerAnglesHint: {x: -8.684, y: -12.375, z: 38.687}
+  m_LocalEulerAnglesHint: {x: -8.696, y: -12.366, z: 38.632}
 --- !u!1 &900137488
 GameObject:
   m_ObjectHideFlags: 0
@@ -1072,14 +1072,14 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1295650893}
-  m_LocalRotation: {x: 0.110493354, y: 0.018247008, z: -0.40559047, w: 0.90716845}
-  m_LocalPosition: {x: -0.2236261, y: 0.8667806, z: 0.09413853}
+  m_LocalRotation: {x: -0.037646513, y: -0.07618674, z: -0.39721906, w: 0.91378087}
+  m_LocalPosition: {x: -0.187204, y: 0.8667806, z: 0.09413853}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_RootOrder: 7
-  m_LocalEulerAnglesHint: {x: 12.432, y: -3.318, z: -48.54}
+  m_LocalEulerAnglesHint: {x: -7.431, y: -6.33, z: -46.578}
 --- !u!1 &1859578383
 GameObject:
   m_ObjectHideFlags: 0
@@ -1159,7 +1159,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   enablePerformanceLogging: 0
   performanceLogInterval: 5
-  serverIP: 192.168.0.18
+  serverIP: 192.168.0.16
   serverPort: 5556
   connectionRetryInterval: 5
   jpgQuality: 95
@@ -1169,8 +1169,8 @@ MonoBehaviour:
   enableTextureCompression: 1
   useAsyncGPUReadback: 0
   useAsyncProcessing: 0
-  targetFrameRate: 30
-  updateInterval: 0.03
+  targetFrameRate: 50
+  updateInterval: 0.02
   maxUpdatesBetweenSends: 3
   deviceController: {fileID: 1859578386}
   headTransform: {fileID: 164483984}
@@ -1178,6 +1178,7 @@ MonoBehaviour:
   rightControllerTransform: {fileID: 811000110}
   pressThreshold: 0.5
   releaseThreshold: 0.4
+  autoStop: 0
 --- !u!114 &1859578388
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1196,6 +1197,8 @@ MonoBehaviour:
   stopConnectionKey: 283
   toggleAutomaticUpdatesKey: 284
   resetTransformsKey: 285
+  resumeTrainingKey: 286
+  resumeOnLeftController: 0
   showDebugLogs: 1
 --- !u!114 &1859578389
 MonoBehaviour:

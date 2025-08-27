@@ -157,9 +157,13 @@ namespace CLOVR.IPCClient
         [SerializeField] private Transform leftControllerTransform;
         [SerializeField] private Transform rightControllerTransform;
 
-        [Header("Button triggering Threshold")]
-        [SerializeField] private float pressThreshold = 0.5f;
-        [SerializeField] private float releaseThreshold = 0.4f;
+        [Header("Trigger Thresholds")]
+        [SerializeField] private float triggerPressThreshold = 0.5f;
+        [SerializeField] private float triggerReleaseThreshold = 0.4f;
+
+        [Header("Grip Thresholds")]
+        [SerializeField] private float gripPressThreshold = 0.5f;
+        [SerializeField] private float gripReleaseThreshold = 0.4f;
 
         [Header("Communication Timeout Auto-Stop switch")]
         [SerializeField] private bool autoStop = true;
@@ -1918,11 +1922,11 @@ namespace CLOVR.IPCClient
                     // frame.rightGripValue = rightHandTrigger;
                     
                     // Set button states using edge detection
-                    if (!prevLeftTriggerState && leftIndexTrigger > pressThreshold)
+                    if (!prevLeftTriggerState && leftIndexTrigger > triggerPressThreshold)
                     {
                         frame.leftTriggerState = true;
                     }
-                    else if (prevLeftTriggerState && leftIndexTrigger < releaseThreshold)
+                    else if (prevLeftTriggerState && leftIndexTrigger < triggerReleaseThreshold)
                     {
                         frame.leftTriggerState = false;
                     }
@@ -1931,11 +1935,11 @@ namespace CLOVR.IPCClient
                         frame.leftTriggerState = prevLeftTriggerState;
                     }
                     
-                    if (!prevLeftGripState && leftHandTrigger > pressThreshold)
+                    if (!prevLeftGripState && leftHandTrigger > gripPressThreshold)
                     {
                         frame.leftGripState = true;
                     }
-                    else if (prevLeftGripState && leftHandTrigger < releaseThreshold)
+                    else if (prevLeftGripState && leftHandTrigger < gripReleaseThreshold)
                     {
                         frame.leftGripState = false;
                     }
@@ -1944,11 +1948,11 @@ namespace CLOVR.IPCClient
                         frame.leftGripState = prevLeftGripState;
                     }
                     
-                    if (!prevRightTriggerState && rightIndexTrigger > pressThreshold)
+                    if (!prevRightTriggerState && rightIndexTrigger > triggerPressThreshold)
                     {
                         frame.rightTriggerState = true;
                     }
-                    else if (prevRightTriggerState && rightIndexTrigger < releaseThreshold)
+                    else if (prevRightTriggerState && rightIndexTrigger < triggerReleaseThreshold)
                     {
                         frame.rightTriggerState = false;
                     }
@@ -1957,11 +1961,11 @@ namespace CLOVR.IPCClient
                         frame.rightTriggerState = prevRightTriggerState;
                     }
                     
-                    if (!prevRightGripState && rightHandTrigger > pressThreshold)
+                    if (!prevRightGripState && rightHandTrigger > gripPressThreshold)
                     {
                         frame.rightGripState = true;
                     }
-                    else if (prevRightGripState && rightHandTrigger < releaseThreshold)
+                    else if (prevRightGripState && rightHandTrigger < gripReleaseThreshold)
                     {
                         frame.rightGripState = false;
                     }
@@ -1980,10 +1984,10 @@ namespace CLOVR.IPCClient
                     prevRightGripState = frame.rightGripState;
                     
                     // Update button states
-                    // leftIndexTrigger = frame.leftTriggerState ? 1.0f : 0.0f;
-                    // leftHandTrigger = frame.leftGripState ? 1.0f : 0.0f;
-                    // rightIndexTrigger = frame.rightTriggerState ? 1.0f : 0.0f;
-                    // rightHandTrigger = frame.rightGripState ? 1.0f : 0.0f;
+                    leftIndexTrigger = frame.leftTriggerState ? 1.0f : 0.0f;
+                    leftHandTrigger = frame.leftGripState ? 1.0f : 0.0f;
+                    rightIndexTrigger = frame.rightTriggerState ? 1.0f : 0.0f;
+                    rightHandTrigger = frame.rightGripState ? 1.0f : 0.0f;
 
                     // log button states
                     // UnityEngine.Debug.Log($"Left Index Trigger: {leftIndexTrigger}, Left Hand Trigger: {leftHandTrigger}, Right Index Trigger: {rightIndexTrigger}, Right Hand Trigger: {rightHandTrigger}");

@@ -213,14 +213,14 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 164483980}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0.20839573, y: -0, z: -0, w: 0.9780446}
   m_LocalPosition: {x: 0.092999965, y: 1.4909999, z: 0.22900003}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_RootOrder: 5
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 24.057, y: 0, z: 0}
 --- !u!54 &164483985
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -1130,6 +1130,12 @@ MonoBehaviour:
   hmdTransform: {fileID: 164483984}
   leftControllerTransform: {fileID: 1295650898}
   rightControllerTransform: {fileID: 811000110}
+  hmdPresetPosition: {x: 0, y: 0, z: 0}
+  hmdPresetRotation: {x: 0, y: 0, z: 0}
+  leftControllerPresetPosition: {x: 0, y: 0, z: 0}
+  leftControllerPresetRotation: {x: 0, y: 0, z: 0}
+  rightControllerPresetPosition: {x: 0, y: 0, z: 0}
+  rightControllerPresetRotation: {x: 0, y: 0, z: 0}
   pipeName: VirtualDevicesControlPipe
   updateInterval: 0.0111
   maxFrameRate: 90
@@ -1152,7 +1158,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   enablePerformanceLogging: 0
   performanceLogInterval: 5
-  serverIP: 192.168.0.11
+  serverIP: 192.168.0.16
   serverPort: 5556
   connectionRetryInterval: 5
   jpgQuality: 95
@@ -1169,6 +1175,11 @@ MonoBehaviour:
   headTransform: {fileID: 164483984}
   leftControllerTransform: {fileID: 1295650898}
   rightControllerTransform: {fileID: 811000110}
+  triggerPressThreshold: 0.09
+  triggerReleaseThreshold: 0.08
+  gripPressThreshold: 0.85
+  gripReleaseThreshold: 0.8
+  autoStop: 0
 --- !u!114 &1859578388
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1186,6 +1197,9 @@ MonoBehaviour:
   startConnectionKey: 282
   stopConnectionKey: 283
   toggleAutomaticUpdatesKey: 284
+  resetTransformsKey: 285
+  resumeTrainingKey: 286
+  resumeOnLeftController: 0
   showDebugLogs: 1
 --- !u!114 &1859578389
 MonoBehaviour:
