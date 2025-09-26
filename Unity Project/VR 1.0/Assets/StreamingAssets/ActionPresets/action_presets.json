@@ -1,0 +1,107 @@
+{
+  "presets": [
+    {
+      "presetName": "bs_next_page",
+      "description": "BeatSaber next page",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 359.9288,
+          "y": 354.999451,
+          "z": 0.672206461
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 352.573151,
+          "y": 348.5818,
+          "z": 314.104126
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 351.3792,
+          "y": 342.531067,
+          "z": 39.3116226
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 274
+    },
+    {
+      "presetName": "bs_previous_page",
+      "description": "BeatSaber previous page",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 343.0506,
+          "y": 354.782227,
+          "z": 1.33229506
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 335.885559,
+          "y": 347.714447,
+          "z": 316.829773
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 335.079346,
+          "y": 341.057922,
+          "z": 43.9566574
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 273
+    }
+  ],
+  "configVersion": "1.0"
+}
