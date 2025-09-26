@@ -3,6 +3,10 @@ using CLOVR.IPCClient;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
 
 namespace CLOVR.IPCClient
 {
@@ -86,9 +90,26 @@ namespace CLOVR.IPCClient
         [Header("Status")]
         [SerializeField] private bool showDebugLogs = true;
 
+        [Header("TCP Server")]
+        [Tooltip("Enable TCP server to listen for commands from chat agent")]
+        [SerializeField] private bool enableTcpServer = true;
+        
+        [Tooltip("Port number for TCP server to listen on")]
+        [SerializeField] private int tcpServerPort = 12345;
+        
+        [Tooltip("Maximum number of concurrent TCP connections")]
+        [SerializeField] private int maxConnections = 5;
+
         // Preset system variables
         private PresetConfiguration presetConfig;
         private Dictionary<KeyCode, string> keyBindingToPreset = new Dictionary<KeyCode, string>();
+        
+        // TCP server variables
+        private TcpListener tcpListener;
+        private Thread tcpListenerThread;
+        private bool isTcpServerRunning = false;
+        private Queue<string> incomingMessages = new Queue<string>();
+        private readonly object messageLock = new object();
 
         private void Start()
         {
@@ -113,6 +134,12 @@ namespace CLOVR.IPCClient
                 InitializePresetSystem();
             }
 
+            // Initialize TCP server
+            if (enableTcpServer)
+            {
+                StartTcpServer();
+            }
+
             LogDebug("InferenceClientKeyboardController initialized.");
             LogDebug($"Press {startConnectionKey} to start connection");
             LogDebug($"Press {stopConnectionKey} to stop connection");
@@ -131,6 +158,9 @@ namespace CLOVR.IPCClient
 
         private void Update()
         {
+            // Process incoming TCP messages
+            ProcessIncomingTcpMessages();
+            
             // Check for start connection key
             if (Input.GetKeyDown(startConnectionKey))
             {
@@ -265,6 +295,270 @@ namespace CLOVR.IPCClient
                 Debug.Log($"[InferenceClientKeyboardController] {message}");
             }
         }
+
+        private void OnDestroy()
+        {
+            StopTcpServer();
+        }
+        
+        #region TCP Server
+        
+        /// <summary>
+        /// Start the TCP server to listen for commands from chat agent
+        /// </summary>
+        private void StartTcpServer()
+        {
+            try
+            {
+                tcpListener = new TcpListener(IPAddress.Any, tcpServerPort);
+                tcpListenerThread = new Thread(new ThreadStart(ListenForTcpClients));
+                tcpListenerThread.IsBackground = true;
+                tcpListenerThread.Start();
+                isTcpServerRunning = true;
+                
+                LogDebug($"TCP server started on port {tcpServerPort}");
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError($"[InferenceClientKeyboardController] Failed to start TCP server: {e.Message}");
+                enableTcpServer = false;
+            }
+        }
+        
+        /// <summary>
+        /// Stop the TCP server
+        /// </summary>
+        private void StopTcpServer()
+        {
+            try
+            {
+                isTcpServerRunning = false;
+                
+                if (tcpListener != null)
+                {
+                    tcpListener.Stop();
+                }
+                
+                if (tcpListenerThread != null)
+                {
+                    tcpListenerThread.Abort();
+                }
+                
+                LogDebug("TCP server stopped");
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError($"[InferenceClientKeyboardController] Error stopping TCP server: {e.Message}");
+            }
+        }
+        
+        /// <summary>
+        /// Listen for TCP clients in a separate thread
+        /// </summary>
+        private void ListenForTcpClients()
+        {
+            tcpListener.Start();
+            
+            while (isTcpServerRunning)
+            {
+                try
+                {
+                    TcpClient client = tcpListener.AcceptTcpClient();
+                    Thread clientThread = new Thread(new ParameterizedThreadStart(HandleTcpClient));
+                    clientThread.IsBackground = true;
+                    clientThread.Start(client);
+                }
+                catch (System.Exception e)
+                {
+                    if (isTcpServerRunning)
+                    {
+                        Debug.LogError($"[InferenceClientKeyboardController] TCP listener error: {e.Message}");
+                    }
+                }
+            }
+        }
+        
+        /// <summary>
+        /// Handle individual TCP client connections
+        /// </summary>
+        private void HandleTcpClient(object client)
+        {
+            TcpClient tcpClient = (TcpClient)client;
+            NetworkStream clientStream = null;
+            
+            try
+            {
+                if (!tcpClient.Connected)
+                {
+                    Debug.LogWarning("[InferenceClientKeyboardController] TCP client is not connected");
+                    return;
+                }
+                
+                clientStream = tcpClient.GetStream();
+                byte[] message = new byte[4096];
+                int bytesRead;
+                
+                while (tcpClient.Connected && isTcpServerRunning)
+                {
+                    bytesRead = 0;
+                    
+                    try
+                    {
+                        bytesRead = clientStream.Read(message, 0, 4096);
+                    }
+                    catch (System.IO.IOException)
+                    {
+                        // Client disconnected
+                        break;
+                    }
+                    catch (System.ObjectDisposedException)
+                    {
+                        // Stream was disposed
+                        break;
+                    }
+                    
+                    if (bytesRead == 0)
+                    {
+                        // Client disconnected gracefully
+                        break;
+                    }
+                    
+                    string jsonMessage = Encoding.UTF8.GetString(message, 0, bytesRead);
+                    
+                    // Queue the message for processing on the main thread
+                    lock (messageLock)
+                    {
+                        incomingMessages.Enqueue(jsonMessage);
+                    }
+                    
+                    // Send acknowledgment back to client
+                    try
+                    {
+                        byte[] response = Encoding.UTF8.GetBytes("OK");
+                        clientStream.Write(response, 0, response.Length);
+                        clientStream.Flush();
+                    }
+                    catch (System.Exception writeEx)
+                    {
+                        Debug.LogWarning($"[InferenceClientKeyboardController] Failed to send response: {writeEx.Message}");
+                        break;
+                    }
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError($"[InferenceClientKeyboardController] TCP client error: {e.Message}");
+            }
+            finally
+            {
+                try
+                {
+                    clientStream?.Close();
+                    tcpClient?.Close();
+                }
+                catch (System.Exception closeEx)
+                {
+                    Debug.LogWarning($"[InferenceClientKeyboardController] Error closing TCP client: {closeEx.Message}");
+                }
+            }
+        }
+        
+        /// <summary>
+        /// Process incoming TCP messages on the main thread
+        /// </summary>
+        private void ProcessIncomingTcpMessages()
+        {
+            if (!enableTcpServer) return;
+            
+            lock (messageLock)
+            {
+                while (incomingMessages.Count > 0)
+                {
+                    string message = incomingMessages.Dequeue();
+                    ProcessTcpCommand(message);
+                }
+            }
+        }
+        
+        /// <summary>
+        /// Process TCP command messages
+        /// </summary>
+        private void ProcessTcpCommand(string message)
+        {
+            try
+            {
+                LogDebug($"Received TCP command: {message}");
+                
+                // Parse the message as JSON or simple command
+                message = message.Trim();
+                
+                if (message.StartsWith("{") && message.EndsWith("}"))
+                {
+                    // JSON format: {"command": "execute_preset", "preset": "preset_name"}
+                    // or {"command": "execute_preset_group", "presets": "preset1+preset2+preset3"}
+                    ProcessJsonCommand(message);
+                }
+                else
+                {
+                    // Simple format: just the preset name or preset group
+                    if (message.Contains("+"))
+                    {
+                        ExecutePresetGroup(message);
+                    }
+                    else
+                    {
+                        ExecutePreset(message);
+                    }
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError($"[InferenceClientKeyboardController] Error processing TCP command: {e.Message}");
+            }
+        }
+        
+        /// <summary>
+        /// Process JSON formatted commands
+        /// </summary>
+        private void ProcessJsonCommand(string jsonMessage)
+        {
+            try
+            {
+                // Simple JSON parsing for basic commands
+                if (jsonMessage.Contains("\"execute_preset\""))
+                {
+                    // Extract preset name from JSON
+                    int presetStart = jsonMessage.IndexOf("\"preset\"") + 10;
+                    int presetEnd = jsonMessage.IndexOf("\"", presetStart + 1);
+                    if (presetStart > 9 && presetEnd > presetStart)
+                    {
+                        string presetName = jsonMessage.Substring(presetStart, presetEnd - presetStart);
+                        ExecutePreset(presetName);
+                    }
+                }
+                else if (jsonMessage.Contains("\"execute_preset_group\""))
+                {
+                    // Extract preset group from JSON
+                    int presetsStart = jsonMessage.IndexOf("\"presets\"") + 11;
+                    int presetsEnd = jsonMessage.IndexOf("\"", presetsStart + 1);
+                    if (presetsStart > 10 && presetsEnd > presetsStart)
+                    {
+                        string presetGroup = jsonMessage.Substring(presetsStart, presetsEnd - presetsStart);
+                        ExecutePresetGroup(presetGroup);
+                    }
+                }
+                else
+                {
+                    LogDebug($"Unknown JSON command: {jsonMessage}");
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError($"[InferenceClientKeyboardController] Error parsing JSON command: {e.Message}");
+            }
+        }
+        
+        #endregion
         
         #region Preset System
         
@@ -498,6 +792,78 @@ namespace CLOVR.IPCClient
             {
                 Debug.LogError($"[InferenceClientKeyboardController] Error executing preset by name: {e.Message}");
             }
+        }
+        
+        /// <summary>
+        /// Execute a group of presets sequentially with a small interval between each execution.
+        /// Preset names should be separated by '+' (e.g., "preset1+preset2+preset3")
+        /// </summary>
+        public void ExecutePresetGroup(string presetGroupString)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(presetGroupString))
+                {
+                    LogDebug("Cannot execute preset group: group string is empty");
+                    return;
+                }
+                
+                // Split the preset names by '+'
+                string[] presetNames = presetGroupString.Split('+');
+                
+                if (presetNames.Length == 0)
+                {
+                    LogDebug("Cannot execute preset group: no preset names found");
+                    return;
+                }
+                
+                // Trim whitespace from each preset name
+                for (int i = 0; i < presetNames.Length; i++)
+                {
+                    presetNames[i] = presetNames[i].Trim();
+                }
+                
+                // Start the coroutine to execute presets sequentially
+                StartCoroutine(ExecutePresetGroupCoroutine(presetNames));
+                
+                LogDebug($"Started executing preset group: {presetGroupString} ({presetNames.Length} presets)");
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError($"[InferenceClientKeyboardController] Error executing preset group: {e.Message}");
+            }
+        }
+        
+        /// <summary>
+        /// Coroutine to execute presets sequentially with intervals
+        /// </summary>
+        private IEnumerator ExecutePresetGroupCoroutine(string[] presetNames)
+        {
+            const float intervalBetweenPresets = 0.5f; // Small interval between preset executions
+            
+            for (int i = 0; i < presetNames.Length; i++)
+            {
+                string presetName = presetNames[i];
+                
+                if (string.IsNullOrEmpty(presetName))
+                {
+                    LogDebug($"Skipping empty preset name at index {i}");
+                    continue;
+                }
+                
+                LogDebug($"Executing preset {i + 1}/{presetNames.Length}: {presetName}");
+                
+                // Execute the preset
+                ExecutePreset(presetName);
+                
+                // Wait for interval before next preset (except for the last one)
+                if (i < presetNames.Length - 1)
+                {
+                    yield return new WaitForSeconds(intervalBetweenPresets);
+                }
+            }
+            
+            LogDebug($"Completed executing preset group ({presetNames.Length} presets)");
         }
         
         /// <summary>
