@@ -805,8 +805,10 @@ public class OpenVRDeviceController : MonoBehaviour
     public void SetTriggerClick(bool isLeft, bool isPressed)
     {
         if (!isConnected) return;
-        SendControllerButtonState(isLeft, 
-            trigger_click: isPressed);
+        // press trigger for 0.1s
+        SendControllerAnalogValues(isLeft, 1.0f, 0);
+        System.Threading.Thread.Sleep(100);
+        SendControllerAnalogValues(isLeft, 0.0f, 0);
     }
     
     public void SetTriggerTouch(bool isLeft, bool isTouched)
@@ -907,6 +909,12 @@ public class OpenVRDeviceController : MonoBehaviour
     {
         if (!isConnected) return;
         SendControllerAnalogValues(isLeft, value, 0);
+    }
+
+    public void SetGripValue(bool isLeft, float value)
+    {
+        if (!isConnected) return;
+        SendControllerAnalogValues(isLeft, 0, value);
     }
     
     public void SetJoystickPosition(bool isLeft, float x, float y)

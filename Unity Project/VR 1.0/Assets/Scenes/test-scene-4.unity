@@ -1159,7 +1159,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   enablePerformanceLogging: 0
   performanceLogInterval: 5
-  serverIP: 192.168.0.16
+  serverIP: 127.0.0.1
   serverPort: 5556
   connectionRetryInterval: 5
   jpgQuality: 95
@@ -1169,15 +1169,17 @@ MonoBehaviour:
   enableTextureCompression: 1
   useAsyncGPUReadback: 0
   useAsyncProcessing: 0
-  targetFrameRate: 50
+  useAutoUpdateRate: 1
   updateInterval: 0.02
   maxUpdatesBetweenSends: 3
   deviceController: {fileID: 1859578386}
   headTransform: {fileID: 164483984}
   leftControllerTransform: {fileID: 1295650898}
   rightControllerTransform: {fileID: 811000110}
-  pressThreshold: 0.5
-  releaseThreshold: 0.4
+  triggerPressThreshold: 0.5
+  triggerReleaseThreshold: 0.4
+  gripPressThreshold: 0.5
+  gripReleaseThreshold: 0.4
   autoStop: 0
 --- !u!114 &1859578388
 MonoBehaviour:
@@ -1199,6 +1201,20 @@ MonoBehaviour:
   resetTransformsKey: 285
   resumeTrainingKey: 286
   resumeOnLeftController: 0
+  enablePresetActions: 1
+  addPresetKey: 287
+  deletePresetKey: 288
+  reloadPresetsKey: 289
+  nextPresetName: New Preset
+  nextPresetDescription: 
+  nextControlEventType: 6
+  nextEventIsLeftController: 1
+  nextEventBoolValue: 1
+  nextEventFloatValue: 1
+  nextEventVector2Value: {x: 0, y: 0}
+  nextPresetKeyBinding: 0
+  availablePresets: []
+  selectedPresetIndex: 0
   showDebugLogs: 1
 --- !u!114 &1859578389
 MonoBehaviour:
