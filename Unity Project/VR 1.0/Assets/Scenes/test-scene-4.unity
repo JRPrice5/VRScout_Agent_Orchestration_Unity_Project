@@ -1202,8 +1202,8 @@ MonoBehaviour:
   resumeTrainingKey: 286
   resumeOnLeftController: 0
   enablePresetActions: 1
-  addPresetKey: 287
-  deletePresetKey: 288
+  addPresetKey: 61
+  deletePresetKey: 127
   reloadPresetsKey: 289
   nextPresetName: New Preset
   nextPresetDescription: 
@@ -1214,7 +1214,7 @@ MonoBehaviour:
   nextEventVector2Value: {x: 0, y: 0}
   nextPresetKeyBinding: 0
   availablePresets: []
-  selectedPresetIndex: 0
+  selectedPresetIndex: 999
   showDebugLogs: 1
 --- !u!114 &1859578389
 MonoBehaviour:

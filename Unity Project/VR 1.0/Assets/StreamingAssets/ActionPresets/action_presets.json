@@ -101,6 +101,567 @@
         }
       },
       "keyBinding": 273
+    },
+    {
+      "presetName": "bs_play",
+      "description": "play the song map in beatsaber",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 0.7313524,
+          "y": 16.6060162,
+          "z": 3.931981
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 353.746033,
+          "y": 9.792083,
+          "z": 317.2722
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 352.8782,
+          "y": 3.70342088,
+          "z": 42.34399
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 32
+    },
+    {
+      "presetName": "bs_finished_continue",
+      "description": "continue after a song finished",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 356.014526,
+          "y": 3.98704267,
+          "z": 0.3318131
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 348.645447,
+          "y": 357.54068,
+          "z": 314.205872
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 347.484253,
+          "y": 351.410217,
+          "z": 39.83688
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 27
+    },
+    {
+      "presetName": "bs_button_A_right",
+      "description": "press right A button",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 352.5693,
+          "y": 353.670044,
+          "z": 313.422455
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 351.3042,
+          "y": 347.6335,
+          "z": 38.6319542
+        }
+      },
+      "controlEvent": {
+        "eventType": 6,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 44
+    },
+    {
+      "presetName": "bs_back_to_menu",
+      "description": "back to menu when paused in beat saber song",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 342.548767,
+          "y": 335.967,
+          "z": 3.24511385
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 335.616943,
+          "y": 328.619873,
+          "z": 318.8871
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 335.030579,
+          "y": 321.927155,
+          "z": 46.0460434
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 98
+    },
+    {
+      "presetName": "bs_1st_song",
+      "description": "bs_1st_song",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 341.970276,
+          "y": 346.452881,
+          "z": 3.72270036
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 335.101746,
+          "y": 339.0101,
+          "z": 319.4654
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 334.580322,
+          "y": 332.2846,
+          "z": 46.68963
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 49
+    },
+    {
+      "presetName": "bs_2nd_song",
+      "description": "bs_2nd_song",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 344.955078,
+          "y": 346.964783,
+          "z": 0.6746179
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 337.699219,
+          "y": 340.083984,
+          "z": 315.895416
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 336.782227,
+          "y": 333.533478,
+          "z": 42.7939453
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 50
+    },
+    {
+      "presetName": "bs_3rd_song",
+      "description": "bs_3rd_song",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 348.788727,
+          "y": 347.232269,
+          "z": 359.488159
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 341.3715,
+          "y": 340.677734,
+          "z": 314.192017
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 340.251953,
+          "y": 334.3183,
+          "z": 40.6461754
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 51
+    },
+    {
+      "presetName": "bs_4th_song",
+      "description": "bs_4th_song",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 351.693756,
+          "y": 348.360748,
+          "z": 358.733032
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 344.17453,
+          "y": 342.00885,
+          "z": 313.076
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 342.921173,
+          "y": 335.774,
+          "z": 39.20548
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 52
+    },
+    {
+      "presetName": "bs_5th_song",
+      "description": "bs_5th_song",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 355.108124,
+          "y": 348.587219,
+          "z": 358.935883
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 347.590271,
+          "y": 342.3028,
+          "z": 312.8951
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 346.298248,
+          "y": 336.173065,
+          "z": 38.64317
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 53
+    },
+    {
+      "presetName": "bs_6th_song",
+      "description": "bs_6th_song",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 358.049133,
+          "y": 348.62207,
+          "z": 358.3421
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 350.44986,
+          "y": 342.478333,
+          "z": 311.970673
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 349.045532,
+          "y": 336.436,
+          "z": 37.40916
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 54
+    },
+    {
+      "presetName": "bs_7th_song",
+      "description": "bs_7th_song",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 1.02654815,
+          "y": 348.622284,
+          "z": 357.974182
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 353.371368,
+          "y": 342.57254,
+          "z": 311.2818
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 351.879639,
+          "y": 336.598633,
+          "z": 36.41135
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "keyBinding": 55
     }
   ],
   "configVersion": "1.0"

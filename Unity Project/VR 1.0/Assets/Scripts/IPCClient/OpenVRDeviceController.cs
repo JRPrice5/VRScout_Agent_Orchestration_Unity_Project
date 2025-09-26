@@ -880,8 +880,12 @@ public class OpenVRDeviceController : MonoBehaviour
     public void SetAButtonClick(bool isLeft, bool isPressed)
     {
         if (!isConnected) return;
+        // press A button for 0.1s
         SendControllerButtonState(isLeft, 
-            a_click: isPressed);
+            a_click: true);
+        System.Threading.Thread.Sleep(100);
+        SendControllerButtonState(isLeft, 
+            a_click: false);
     }
     
     public void SetBButtonTouch(bool isLeft, bool isTouched)
@@ -894,8 +898,12 @@ public class OpenVRDeviceController : MonoBehaviour
     public void SetBButtonClick(bool isLeft, bool isPressed)
     {
         if (!isConnected) return;
+        // press B button for 0.1s
         SendControllerButtonState(isLeft, 
-            b_click: isPressed);
+            b_click: true);
+        System.Threading.Thread.Sleep(100);
+        SendControllerButtonState(isLeft, 
+            b_click: false);
     }
     
     public void SetThumbrestTouch(bool isLeft, bool isTouched)
