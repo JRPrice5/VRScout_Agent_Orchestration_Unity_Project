@@ -52,8 +52,21 @@ namespace CLOVR.IPCClient
         [SerializeField] private string configFileName = "game_events_config.json";
 
         [Header("Runtime Status")]
-        [SerializeField] private List<GameEvent> loadedEvents = new List<GameEvent>();
+        [SerializeField] private List<GameEvent> _loadedEvents = new List<GameEvent>();
         [SerializeField] private int totalEventsTriggered = 0;
+        
+        /// <summary>
+        /// Loaded events with auto-save functionality when modified
+        /// </summary>
+        public List<GameEvent> loadedEvents
+        {
+            get { return _loadedEvents; }
+            set 
+            { 
+                _loadedEvents = value;
+                UpdateConfigFromLoadedEvents();
+            }
+        }
 
         // Private variables for monitoring
         private GameEventConfiguration config;
@@ -124,6 +137,10 @@ namespace CLOVR.IPCClient
             {
                 LoadGameEventConfiguration();
                 InitializePreviousValues();
+                
+                // Send configuration to Chat agent after successful loading
+                SendConfigurationToChatAgent();
+                
                 LogDebug($"Game event system initialized with {loadedEvents.Count} events");
             }
             catch (Exception e)
@@ -189,8 +206,8 @@ namespace CLOVR.IPCClient
                 LogDebug("Created default game event configuration");
             }
 
-            // Update loaded events list for inspector
-            loadedEvents = config.events;
+            // Update loaded events list for inspector (use backing field to avoid triggering auto-save)
+            _loadedEvents = config.events;
             enableDebugLogging = config.enableDebugLogging;
         }
 
@@ -310,6 +327,30 @@ namespace CLOVR.IPCClient
             catch (Exception e)
             {
                 Debug.LogError($"[GameEventManager] Error saving configuration: {e.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Update the config.events from loadedEvents and save to file
+        /// </summary>
+        private void UpdateConfigFromLoadedEvents()
+        {
+            if (config == null) return;
+            
+            config.events = _loadedEvents;
+            SaveGameEventConfiguration();
+            LogDebug("Configuration updated and saved from loadedEvents changes");
+        }
+
+        /// <summary>
+        /// Called when values are changed in the inspector
+        /// </summary>
+        private void OnValidate()
+        {
+            // Only auto-save if we're in play mode and the system is initialized
+            if (Application.isPlaying && config != null && _loadedEvents != null)
+            {
+                UpdateConfigFromLoadedEvents();
             }
         }
 

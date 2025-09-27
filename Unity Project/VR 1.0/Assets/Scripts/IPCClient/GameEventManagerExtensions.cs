@@ -1,8 +1,10 @@
 using UnityEngine;
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Net.Sockets;
 using System.Text;
+using System.Linq;
 
 namespace CLOVR.IPCClient
 {
@@ -416,5 +418,76 @@ namespace CLOVR.IPCClient
 
             return $"Game Event System: Active | Events: {enabledEvents} enabled, {disabledEvents} disabled | Total Triggered: {totalEventsTriggered}";
         }
+
+        /// <summary>
+        /// Send game event configuration to the Chat agent on initialization
+        /// </summary>
+        public void SendConfigurationToChatAgent()
+        {
+            if (!enableTcpNotifications || config == null || config.events == null) return;
+
+            try
+            {
+                // Create a simplified configuration object for the Chat agent
+                var eventList = new List<ChatAgentEventInfo>();
+                foreach (var gameEvent in config.events.Where(e => e.isEnabled))
+                {
+                    eventList.Add(new ChatAgentEventInfo
+                    {
+                        eventName = gameEvent.eventName,
+                        description = gameEvent.description,
+                        eventType = gameEvent.eventName // Use eventName as eventType for consistency
+                    });
+                }
+
+                var configWrapper = new ChatAgentConfigWrapper
+                {
+                    config = new ChatAgentConfig
+                    {
+                        events = eventList.ToArray()
+                    }
+                };
+
+                string configJson = JsonUtility.ToJson(configWrapper, true);
+                string message = $"config_update:{configJson}";
+                
+                QueueTcpMessage(message);
+                LogDebug($"Sent game event configuration to chat agent: {config.events.Count(e => e.isEnabled)} events");
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[GameEventManager] Failed to send configuration to chat agent: {e.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Serializable class for sending event info to chat agent
+    /// </summary>
+    [System.Serializable]
+    public class ChatAgentEventInfo
+    {
+        public string eventName;
+        public string description;
+        public string eventType;
+    }
+
+    /// <summary>
+    /// Serializable class for chat agent configuration
+    /// </summary>
+    [System.Serializable]
+    public class ChatAgentConfig
+    {
+        public ChatAgentEventInfo[] events;
+    }
+
+    /// <summary>
+    /// Wrapper class for chat agent configuration
+    /// </summary>
+    [System.Serializable]
+    public class ChatAgentConfigWrapper
+    {
+        public ChatAgentConfig config;
     }
 }
+
