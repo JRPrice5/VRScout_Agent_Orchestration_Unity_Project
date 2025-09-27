@@ -882,7 +882,9 @@ namespace CLOVR.IPCClient
                     LogDebug("Cannot execute null preset");
                     return;
                 }
-                
+                // Stop inference connection before executing preset
+                StopConnection();
+
                 LogDebug($"Executing preset: {preset.presetName}");
                 
                 // Apply transforms

@@ -1094,6 +1094,7 @@ GameObject:
   - component: {fileID: 1859578388}
   - component: {fileID: 1859578390}
   - component: {fileID: 1859578389}
+  - component: {fileID: 1859578391}
   m_Layer: 0
   m_Name: VDeviceController
   m_TagString: Untagged
@@ -1212,10 +1213,14 @@ MonoBehaviour:
   nextEventBoolValue: 1
   nextEventFloatValue: 1
   nextEventVector2Value: {x: 0, y: 0}
+  nextPostAction: 0
   nextPresetKeyBinding: 0
   availablePresets: []
   selectedPresetIndex: 999
   showDebugLogs: 1
+  enableTcpServer: 1
+  tcpServerPort: 12345
+  maxConnections: 1
 --- !u!114 &1859578389
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1261,3 +1266,28 @@ MonoBehaviour:
     y: 20
     width: 260
     height: 120
+--- !u!114 &1859578391
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859578383}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3f9200bceb9bad41bf25205b47930c8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  inferenceClient: {fileID: 1859578387}
+  keyboardController: {fileID: 1859578388}
+  enableGameEvents: 1
+  monitoringInterval: 0.5
+  enableDebugLogging: 1
+  enableTcpNotifications: 1
+  tcpHost: localhost
+  tcpPort: 12346
+  tcpTimeout: 5
+  configFolderName: GameEvents
+  configFileName: game_events_config.json
+  _loadedEvents: []
+  totalEventsTriggered: 0
