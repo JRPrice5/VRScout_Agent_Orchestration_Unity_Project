@@ -34,6 +34,18 @@ namespace CLOVR.IPCClient
     }
 
     /// <summary>
+    /// Enum defining actions that can be executed after applying a control event
+    /// </summary>
+    [Serializable]
+    public enum PresetPostAction
+    {
+        None,
+        StartConnection,
+        StopConnection,
+        ResetTransforms
+    }
+
+    /// <summary>
     /// Data structure representing device pose (position and rotation)
     /// </summary>
     [Serializable]
@@ -113,6 +125,9 @@ namespace CLOVR.IPCClient
         [Header("Control Event")]
         public ControlEventData controlEvent;
         
+        [Header("Post-Control Action")]
+        public PresetPostAction postAction = PresetPostAction.None;
+        
         [Header("Keyboard Binding")]
         public KeyCode keyBinding = KeyCode.None;
         
@@ -124,10 +139,11 @@ namespace CLOVR.IPCClient
             leftControllerPose = new DevicePose();
             rightControllerPose = new DevicePose();
             controlEvent = new ControlEventData();
+            postAction = PresetPostAction.None;
             keyBinding = KeyCode.None;
         }
         
-        public ActionPreset(string name, DevicePose hmd, DevicePose leftCtrl, DevicePose rightCtrl, ControlEventData ctrlEvent, KeyCode key = KeyCode.None)
+        public ActionPreset(string name, DevicePose hmd, DevicePose leftCtrl, DevicePose rightCtrl, ControlEventData ctrlEvent, KeyCode key = KeyCode.None, PresetPostAction postAct = PresetPostAction.None)
         {
             presetName = name;
             description = "";
@@ -135,6 +151,7 @@ namespace CLOVR.IPCClient
             leftControllerPose = leftCtrl;
             rightControllerPose = rightCtrl;
             controlEvent = ctrlEvent;
+            postAction = postAct;
             keyBinding = key;
         }
     }

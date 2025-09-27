@@ -77,6 +77,9 @@ namespace CLOVR.IPCClient
         [Tooltip("Vector2 value for the next preset control event (for joystick position)")]
         [SerializeField] private Vector2 nextEventVector2Value = Vector2.zero;
         
+        [Tooltip("Action to execute after applying the control event")]
+        [SerializeField] private PresetPostAction nextPostAction = PresetPostAction.None;
+        
         [Tooltip("Keyboard binding for the next preset")]
         [SerializeField] private KeyCode nextPresetKeyBinding = KeyCode.None;
         
@@ -687,7 +690,8 @@ namespace CLOVR.IPCClient
                     leftCtrlPose,
                     rightCtrlPose,
                     controlEvent,
-                    nextPresetKeyBinding
+                    nextPresetKeyBinding,
+                    nextPostAction
                 );
                 newPreset.description = nextPresetDescription;
                 
@@ -901,7 +905,7 @@ namespace CLOVR.IPCClient
                 }
                 
                 // Apply small delay to ensure transforms are processed before control event
-                StartCoroutine(ExecuteControlEventAfterDelay(preset.controlEvent, 0.1f));
+                StartCoroutine(ExecuteControlEventAfterDelay(preset.controlEvent, preset.postAction, 0.1f));
                 
                 LogDebug($"Preset '{preset.presetName}' executed successfully");
             }
@@ -951,7 +955,7 @@ namespace CLOVR.IPCClient
         /// <summary>
         /// Execute control event after a specified delay (non-blocking)
         /// </summary>
-        private IEnumerator ExecuteControlEventAfterDelay(ControlEventData controlEvent, float delay)
+        private IEnumerator ExecuteControlEventAfterDelay(ControlEventData controlEvent, PresetPostAction postAction, float delay)
         {
             yield return new WaitForSeconds(delay);
             
@@ -960,6 +964,49 @@ namespace CLOVR.IPCClient
             {
                 ControlEventExecutor.ExecuteControlEvent(deviceController, controlEvent);
                 LogDebug($"Control event {controlEvent.eventType} executed after {delay}s delay");
+            }
+            
+            // Execute post-action if it's not None (with small delay)
+            if (postAction != PresetPostAction.None)
+            {
+                StartCoroutine(ExecutePostActionAfterDelay(postAction, 0.2f));
+            }
+        }
+        
+        /// <summary>
+        /// Execute post-action after a specified delay (non-blocking)
+        /// </summary>
+        private IEnumerator ExecutePostActionAfterDelay(PresetPostAction postAction, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            ExecutePostAction(postAction);
+        }
+        
+        /// <summary>
+        /// Execute the specified post-action
+        /// </summary>
+        private void ExecutePostAction(PresetPostAction postAction)
+        {
+            switch (postAction)
+            {
+                case PresetPostAction.StartConnection:
+                    StartConnection();
+                    LogDebug("Post-action: StartConnection executed");
+                    break;
+                case PresetPostAction.StopConnection:
+                    StopConnection();
+                    LogDebug("Post-action: StopConnection executed");
+                    break;
+                case PresetPostAction.ResetTransforms:
+                    ResetTransforms();
+                    LogDebug("Post-action: ResetTransforms executed");
+                    break;
+                case PresetPostAction.None:
+                    // No action
+                    break;
+                default:
+                    Debug.LogWarning($"[InferenceClientKeyboardController] Unknown post-action: {postAction}");
+                    break;
             }
         }
         
