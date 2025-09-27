@@ -222,6 +222,11 @@ namespace CLOVR.IPCClient
         public int CurrentTimestep => clientTimestep;
         public int QueuedActions => actionQueue.Count;
         
+        // Additional properties for GameEventManager monitoring
+        public int CurrentWindowSize => currentWindowSize;
+        public string CurrentDecayFactor => currentDecayFactor;
+        public float CurrentInferenceUpdateRate => currentInferenceUpdateRate;
+        
         // Controller input values (stored from received actions)
         private float leftIndexTrigger = 0f;
         private float rightIndexTrigger = 0f;

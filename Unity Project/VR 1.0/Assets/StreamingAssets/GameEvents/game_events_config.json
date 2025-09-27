@@ -1,0 +1,111 @@
+{
+    "events": [
+        {
+            "eventName": "Connection Lost",
+            "description": "Triggered when inference connection is lost",
+            "isEnabled": true,
+            "conditions": [
+                {
+                    "property": 0,
+                    "operatorType": 8,
+                    "boolValue": false,
+                    "intValue": 0,
+                    "floatValue": 0.0,
+                    "stringValue": "",
+                    "cooldownTime": 1.0,
+                    "sustainedDuration": 0.0
+                }
+            ],
+            "actions": [
+                {
+                    "actionType": 2,
+                    "presetName": "",
+                    "message": "Inference connection has been lost!",
+                    "presetSequence": "",
+                    "delaySeconds": 0.0
+                },
+                {
+                    "actionType": 1,
+                    "presetName": "",
+                    "message": "game_event:connection_lost",
+                    "presetSequence": "",
+                    "delaySeconds": 0.0
+                }
+            ],
+            "requireAllConditions": true,
+            "maxTriggers": 0
+        },
+        {
+            "eventName": "Connection Established",
+            "description": "Triggered when inference connection is established",
+            "isEnabled": true,
+            "conditions": [
+                {
+                    "property": 0,
+                    "operatorType": 7,
+                    "boolValue": false,
+                    "intValue": 0,
+                    "floatValue": 0.0,
+                    "stringValue": "",
+                    "cooldownTime": 1.0,
+                    "sustainedDuration": 0.0
+                }
+            ],
+            "actions": [
+                {
+                    "actionType": 2,
+                    "presetName": "",
+                    "message": "Inference connection established successfully!",
+                    "presetSequence": "",
+                    "delaySeconds": 0.0
+                },
+                {
+                    "actionType": 1,
+                    "presetName": "",
+                    "message": "game_event:connection_established",
+                    "presetSequence": "",
+                    "delaySeconds": 0.0
+                }
+            ],
+            "requireAllConditions": true,
+            "maxTriggers": 0
+        },
+        {
+            "eventName": "High Update Rate",
+            "description": "Triggered when inference update rate is very high",
+            "isEnabled": true,
+            "conditions": [
+                {
+                    "property": 3,
+                    "operatorType": 3,
+                    "boolValue": false,
+                    "intValue": 0,
+                    "floatValue": 0.009999999776482582,
+                    "stringValue": "",
+                    "cooldownTime": 10.0,
+                    "sustainedDuration": 2.0
+                }
+            ],
+            "actions": [
+                {
+                    "actionType": 2,
+                    "presetName": "",
+                    "message": "High inference update rate detected - performance may be impacted",
+                    "presetSequence": "",
+                    "delaySeconds": 0.0
+                },
+                {
+                    "actionType": 1,
+                    "presetName": "",
+                    "message": "game_event:high_update_rate",
+                    "presetSequence": "",
+                    "delaySeconds": 0.0
+                }
+            ],
+            "requireAllConditions": true,
+            "maxTriggers": 0
+        }
+    ],
+    "configVersion": "1.0",
+    "enableDebugLogging": true
+}

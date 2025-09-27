@@ -1,0 +1,286 @@
+{
+  "events": [
+    {
+      "eventName": "Connection Lost",
+      "description": "Triggered when inference connection is lost",
+      "isEnabled": true,
+      "requireAllConditions": true,
+      "maxTriggers": 0,
+      "conditions": [
+        {
+          "property": "IsConnected",
+          "operatorType": "BecameFalse",
+          "boolValue": false,
+          "intValue": 0,
+          "floatValue": 0.0,
+          "stringValue": "",
+          "cooldownTime": 1.0,
+          "sustainedDuration": 0.0
+        }
+      ],
+      "actions": [
+        {
+          "actionType": "LogMessage",
+          "presetName": "",
+          "message": "Inference connection has been lost!",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        },
+        {
+          "actionType": "SendTcpMessage",
+          "presetName": "",
+          "message": "game_event:connection_lost",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        }
+      ]
+    },
+    {
+      "eventName": "Connection Established",
+      "description": "Triggered when inference connection is established",
+      "isEnabled": true,
+      "requireAllConditions": true,
+      "maxTriggers": 0,
+      "conditions": [
+        {
+          "property": "IsConnected",
+          "operatorType": "BecameTrue",
+          "boolValue": true,
+          "intValue": 0,
+          "floatValue": 0.0,
+          "stringValue": "",
+          "cooldownTime": 1.0,
+          "sustainedDuration": 0.0
+        }
+      ],
+      "actions": [
+        {
+          "actionType": "LogMessage",
+          "presetName": "",
+          "message": "Inference connection established successfully!",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        },
+        {
+          "actionType": "SendTcpMessage",
+          "presetName": "",
+          "message": "game_event:connection_established",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        }
+      ]
+    },
+    {
+      "eventName": "High Update Rate",
+      "description": "Triggered when inference update rate is very high (potentially impacting performance)",
+      "isEnabled": true,
+      "requireAllConditions": true,
+      "maxTriggers": 0,
+      "conditions": [
+        {
+          "property": "CurrentInferenceUpdateRate",
+          "operatorType": "LessThan",
+          "boolValue": false,
+          "intValue": 0,
+          "floatValue": 0.01,
+          "stringValue": "",
+          "cooldownTime": 30.0,
+          "sustainedDuration": 2.0
+        }
+      ],
+      "actions": [
+        {
+          "actionType": "LogMessage",
+          "presetName": "",
+          "message": "High inference update rate detected - performance may be impacted",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        },
+        {
+          "actionType": "SendTcpMessage",
+          "presetName": "",
+          "message": "game_event:high_update_rate",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        }
+      ]
+    },
+    {
+      "eventName": "Window Size Changed",
+      "description": "Triggered when the inference window size changes",
+      "isEnabled": true,
+      "requireAllConditions": true,
+      "maxTriggers": 0,
+      "conditions": [
+        {
+          "property": "CurrentWindowSize",
+          "operatorType": "Changed",
+          "boolValue": false,
+          "intValue": 0,
+          "floatValue": 0.0,
+          "stringValue": "",
+          "cooldownTime": 2.0,
+          "sustainedDuration": 0.0
+        }
+      ],
+      "actions": [
+        {
+          "actionType": "LogMessage",
+          "presetName": "",
+          "message": "Inference window size has changed",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        },
+        {
+          "actionType": "SendTcpMessage",
+          "presetName": "",
+          "message": "game_event:window_size_changed",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        }
+      ]
+    },
+    {
+      "eventName": "Action Queue Full",
+      "description": "Triggered when action queue has many pending actions",
+      "isEnabled": true,
+      "requireAllConditions": true,
+      "maxTriggers": 0,
+      "conditions": [
+        {
+          "property": "QueuedActions",
+          "operatorType": "GreaterThan",
+          "boolValue": false,
+          "intValue": 8,
+          "floatValue": 0.0,
+          "stringValue": "",
+          "cooldownTime": 5.0,
+          "sustainedDuration": 1.0
+        }
+      ],
+      "actions": [
+        {
+          "actionType": "LogMessage",
+          "presetName": "",
+          "message": "Action queue is getting full - potential latency issues",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        },
+        {
+          "actionType": "SendTcpMessage",
+          "presetName": "",
+          "message": "game_event:queue_full",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        }
+      ]
+    },
+    {
+      "eventName": "System Startup",
+      "description": "Triggered once when the system starts and connection is established",
+      "isEnabled": true,
+      "requireAllConditions": true,
+      "maxTriggers": 1,
+      "conditions": [
+        {
+          "property": "IsConnected",
+          "operatorType": "BecameTrue",
+          "boolValue": true,
+          "intValue": 0,
+          "floatValue": 0.0,
+          "stringValue": "",
+          "cooldownTime": 0.0,
+          "sustainedDuration": 0.0
+        }
+      ],
+      "actions": [
+        {
+          "actionType": "LogMessage",
+          "presetName": "",
+          "message": "VR system startup complete - ready for operation",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        },
+        {
+          "actionType": "SendTcpMessage",
+          "presetName": "",
+          "message": "game_event:system_startup",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        }
+      ]
+    },
+    {
+      "eventName": "Emergency Safe Position",
+      "description": "Example event that executes a preset when connection is lost",
+      "isEnabled": false,
+      "requireAllConditions": true,
+      "maxTriggers": 0,
+      "conditions": [
+        {
+          "property": "IsConnected",
+          "operatorType": "BecameFalse",
+          "boolValue": false,
+          "intValue": 0,
+          "floatValue": 0.0,
+          "stringValue": "",
+          "cooldownTime": 2.0,
+          "sustainedDuration": 0.0
+        }
+      ],
+      "actions": [
+        {
+          "actionType": "ExecutePreset",
+          "presetName": "SafePosition",
+          "message": "",
+          "presetSequence": "",
+          "delaySeconds": 0.5
+        },
+        {
+          "actionType": "LogMessage",
+          "presetName": "",
+          "message": "Emergency safe position executed due to connection loss",
+          "presetSequence": "",
+          "delaySeconds": 0.0
+        }
+      ]
+    },
+    {
+      "eventName": "Multi-Preset Sequence Example",
+      "description": "Example of executing multiple presets in sequence",
+      "isEnabled": false,
+      "requireAllConditions": true,
+      "maxTriggers": 0,
+      "conditions": [
+        {
+          "property": "CurrentTimestep",
+          "operatorType": "Equals",
+          "boolValue": false,
+          "intValue": 100,
+          "floatValue": 0.0,
+          "stringValue": "",
+          "cooldownTime": 0.0,
+          "sustainedDuration": 0.0
+        }
+      ],
+      "actions": [
+        {
+          "actionType": "ExecutePresetSequence",
+          "presetName": "",
+          "message": "",
+          "presetSequence": "Preset1+Preset2+Preset3",
+          "delaySeconds": 0.0
+        },
+        {
+          "actionType": "SendTcpMessage",
+          "presetName": "",
+          "message": "game_event:sequence_executed",
+          "presetSequence": "",
+          "delaySeconds": 1.0
+        }
+      ]
+    }
+  ],
+  "configVersion": "1.0",
+  "enableDebugLogging": true
+}
