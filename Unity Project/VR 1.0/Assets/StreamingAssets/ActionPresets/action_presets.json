@@ -573,58 +573,6 @@
       "keyBinding": 55
     },
     {
-      "presetName": "bs_finished_continue",
-      "description": "bs_finished_continue",
-      "hmdPose": {
-        "position": {
-          "x": 0.0,
-          "y": 1.55,
-          "z": 0.0
-        },
-        "rotation": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 0.0
-        }
-      },
-      "leftControllerPose": {
-        "position": {
-          "x": -0.187204,
-          "y": 0.8667806,
-          "z": 0.09413853
-        },
-        "rotation": {
-          "x": 352.5693,
-          "y": 353.670044,
-          "z": 313.422455
-        }
-      },
-      "rightControllerPose": {
-        "position": {
-          "x": 0.237,
-          "y": 0.8859498,
-          "z": 0.1376363
-        },
-        "rotation": {
-          "x": 351.3042,
-          "y": 347.6335,
-          "z": 38.6319542
-        }
-      },
-      "controlEvent": {
-        "eventType": 1,
-        "isLeftController": false,
-        "boolValue": true,
-        "floatValue": 0.0,
-        "vector2Value": {
-          "x": 0.0,
-          "y": 0.0
-        }
-      },
-      "postAction": 0,
-      "keyBinding": 27
-    },
-    {
       "presetName": "bs_play",
       "description": "bs_play",
       "hmdPose": {
@@ -675,6 +623,58 @@
       },
       "postAction": 1,
       "keyBinding": 32
+    },
+    {
+      "presetName": "bs_finished_back_to_menu",
+      "description": "",
+      "hmdPose": {
+        "position": {
+          "x": 0.0,
+          "y": 1.55,
+          "z": 0.0
+        },
+        "rotation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "leftControllerPose": {
+        "position": {
+          "x": -0.187204,
+          "y": 0.8667806,
+          "z": 0.09413853
+        },
+        "rotation": {
+          "x": 352.5693,
+          "y": 353.670044,
+          "z": 313.422455
+        }
+      },
+      "rightControllerPose": {
+        "position": {
+          "x": 0.237,
+          "y": 0.8859498,
+          "z": 0.1376363
+        },
+        "rotation": {
+          "x": 351.3042,
+          "y": 347.6335,
+          "z": 38.63195
+        }
+      },
+      "controlEvent": {
+        "eventType": 1,
+        "isLeftController": false,
+        "boolValue": true,
+        "floatValue": 0.0,
+        "vector2Value": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      "postAction": 0,
+      "keyBinding": 27
     }
   ],
   "configVersion": "1.0"

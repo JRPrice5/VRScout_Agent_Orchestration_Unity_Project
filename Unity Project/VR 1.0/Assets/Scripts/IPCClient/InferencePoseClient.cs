@@ -264,6 +264,12 @@ namespace CLOVR.IPCClient
         // Maximum number of textures to keep in each pool
         private const int MAX_POOL_SIZE = 3;
 
+        // Cached VR dimensions to avoid repeated OpenVR calls
+        private uint cachedVRWidth = 0;
+        private uint cachedVRHeight = 0;
+        private bool vrDimensionsCached = false;
+
+
         private void Start()
         {
             // Initialize OpenVR
@@ -1096,7 +1102,22 @@ namespace CLOVR.IPCClient
         private Texture2D CollectTextureFromEye(EVREye eye)
         {
             StartTiming("CollectTextureFromEye_Internal");
-            var tex = new Texture2D(2, 2);
+            
+            uint width = 0, height = 0;
+            // Get VR dimensions (cached to avoid repeated OpenVR calls)
+            if (!vrDimensionsCached)
+            {
+                OpenVR.System.GetRecommendedRenderTargetSize(ref cachedVRWidth, ref cachedVRHeight);
+                vrDimensionsCached = true;
+                UnityEngine.Debug.Log($"[InferencePoseClient] Cached VR dimensions: {cachedVRWidth}x{cachedVRHeight}");
+            }
+
+            width = cachedVRWidth;
+            height = cachedVRHeight;
+
+
+            // Get texture from pool with correct dimensions (fixes dimension mismatch warnings)
+            var tex = GetTexture2DFromPool((int)width, (int)height, TextureFormat.RGBA32, true);
             var nativeTex = System.IntPtr.Zero;
             
             StartTiming("GetMirrorTextureD3D11");
@@ -1107,9 +1128,6 @@ namespace CLOVR.IPCClient
             {
                 try
                 {
-                    uint width = 0, height = 0;
-                    OpenVR.System.GetRecommendedRenderTargetSize(ref width, ref height);
-                    
                     StartTiming("CreateExternalTexture");
                     tex = Texture2D.CreateExternalTexture((int)width, (int)height, TextureFormat.RGBA32, true, true, nativeTex);
                     EndTiming("CreateExternalTexture");
