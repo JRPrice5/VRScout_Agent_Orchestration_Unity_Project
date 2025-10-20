@@ -38,7 +38,6 @@ RenderSettings:
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
   m_Sun: {fileID: 0}
-  m_IndirectSpecularColor: {r: 0.44657898, g: 0.4964133, b: 0.5748178, a: 1}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
@@ -334,6 +333,7 @@ Canvas:
   m_OverrideSorting: 0
   m_OverridePixelPerfect: 0
   m_SortingBucketNormalizedSize: 0
+  m_VertexColorAlwaysGammaSpace: 0
   m_AdditionalShaderChannelsFlag: 0
   m_SortingLayerID: 0
   m_SortingOrder: 0
@@ -899,7 +899,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8bb48292e662add4498617fc55ba193b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  csvFilePath: E:/vr-data/BS_DATA/Data/bs___1/Poses/Poses_and_Interactions_2025-07-19-10-09-07-563.csv
+  csvFilePath: D:/CLOVR_Output/PW_DATA_6/Data/pw_single_hand___5/Poses/Poses_and_Interactions_2025-10-05-12-19-50-896.csv
   isReplaying: 0
   replaySpeed: 1
   loopReplay: 0
@@ -927,7 +927,7 @@ MonoBehaviour:
   OnRightGripStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  pictureFrameDirectory: E:/vr-data/BS_DATA/Data/bs___1/Pictures/leftEye
+  pictureFrameDirectory: D:/CLOVR_Output/PW_DATA_6/Data/pw_single_hand___5/Pictures/leftEye
   pictureFrameDisplay: {fileID: 622149222}
   flipForThreeDView: 1
 --- !u!4 &990495814
@@ -1072,14 +1072,14 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1295650893}
-  m_LocalRotation: {x: -0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: -0.152, y: 1.151, z: 0.308}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_RootOrder: 7
-  m_LocalEulerAnglesHint: {x: -90, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1859578383
 GameObject:
   m_ObjectHideFlags: 0
@@ -1158,7 +1158,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   enablePerformanceLogging: 0
   performanceLogInterval: 5
-  serverIP: 192.168.0.15
+  serverIP: 127.0.0.1
   serverPort: 5556
   connectionRetryInterval: 5
   jpgQuality: 95
@@ -1168,16 +1168,18 @@ MonoBehaviour:
   enableTextureCompression: 1
   useAsyncGPUReadback: 0
   useAsyncProcessing: 0
-  targetFrameRate: 45
+  useAutoUpdateRate: 0
   updateInterval: 0.022
   maxUpdatesBetweenSends: 3
   deviceController: {fileID: 1859578386}
   headTransform: {fileID: 164483984}
   leftControllerTransform: {fileID: 1295650898}
   rightControllerTransform: {fileID: 811000110}
-  pressThreshold: 0.2
-  releaseThreshold: 0.3
-  autoStop: 1
+  triggerPressThreshold: 0.18
+  triggerReleaseThreshold: 0.5
+  gripPressThreshold: 0.5
+  gripReleaseThreshold: 0.4
+  autoStop: 0
 --- !u!114 &1859578388
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1198,7 +1200,25 @@ MonoBehaviour:
   resetTransformsKey: 285
   resumeTrainingKey: 286
   resumeOnLeftController: 0
+  enablePresetActions: 1
+  addPresetKey: 287
+  deletePresetKey: 288
+  reloadPresetsKey: 289
+  nextPresetName: New Preset
+  nextPresetDescription: 
+  nextControlEventType: 6
+  nextEventIsLeftController: 1
+  nextEventBoolValue: 1
+  nextEventFloatValue: 1
+  nextEventVector2Value: {x: 0, y: 0}
+  nextPostAction: 0
+  nextPresetKeyBinding: 0
+  availablePresets: []
+  selectedPresetIndex: 0
   showDebugLogs: 1
+  enableTcpServer: 1
+  tcpServerPort: 12345
+  maxConnections: 5
 --- !u!114 &1859578389
 MonoBehaviour:
   m_ObjectHideFlags: 0

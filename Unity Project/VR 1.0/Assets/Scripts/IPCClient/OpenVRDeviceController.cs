@@ -12,6 +12,16 @@ using System.Collections.Generic;
 /// </summary>
 public class OpenVRDeviceController : MonoBehaviour
 {
+    [Serializable]
+    private class PoseOffsetSettings
+    {
+        public bool enablePoseOffsets = false;
+        public bool applyOffsetsInPoseSpace = true;
+        public Transform hmdOffset;
+        public Transform leftControllerOffset;
+        public Transform rightControllerOffset;
+    }
+
     [Header("Device Transforms")]
     [Tooltip("Transform that represents the HMD position and rotation")]
     public Transform hmdTransform;
@@ -40,6 +50,10 @@ public class OpenVRDeviceController : MonoBehaviour
     
     [Tooltip("Preset rotation for right controller to reset to (initialized from editor transform)")]
     public Vector3 rightControllerPresetRotation;
+
+    [Header("Pose Offset Settings")]
+    [SerializeField]
+    private PoseOffsetSettings poseOffsetSettings = new PoseOffsetSettings();
 
     [Header("Connection Settings")]
     [Tooltip("Name of the pipe to connect to")]
@@ -156,6 +170,28 @@ public class OpenVRDeviceController : MonoBehaviour
         catch (Exception e)
         {
             Debug.LogError($"[OpenVRDeviceController] Error saving transforms as presets: {e.Message}");
+        }
+    }
+
+    private void ApplyPoseOffset(ref Vector3 position, ref Quaternion rotation, Transform offsetTransform)
+    {
+        if (poseOffsetSettings == null || !poseOffsetSettings.enablePoseOffsets || offsetTransform == null)
+        {
+            return;
+        }
+
+        var offsetPosition = offsetTransform.localPosition;
+        var offsetRotation = offsetTransform.localRotation;
+
+        if (poseOffsetSettings.applyOffsetsInPoseSpace)
+        {
+            position += rotation * offsetPosition;
+            rotation *= offsetRotation;
+        }
+        else
+        {
+            position += offsetPosition;
+            rotation = offsetRotation * rotation;
         }
     }
 
@@ -992,28 +1028,45 @@ public class OpenVRDeviceController : MonoBehaviour
         {
             return;
         }
-        
+
         try
         {
             // Apply HMD pose using transform
-            hmdTransform.position = frame.hmdPosition;
-            hmdTransform.rotation = frame.hmdRotation;
+            Vector3 hmdPosition = frame.hmdPosition;
+            Quaternion hmdRotation = frame.hmdRotation;
+            if (poseOffsetSettings != null && poseOffsetSettings.enablePoseOffsets)
+            {
+                ApplyPoseOffset(ref hmdPosition, ref hmdRotation, poseOffsetSettings.hmdOffset);
+            }
+            hmdTransform.position = hmdPosition;
+            hmdTransform.rotation = hmdRotation;
             SendHMDPose(hmdTransform, true); // Transform Unity pose to OpenVR pose
-            
+
             // Apply left controller pose using transform
-            leftControllerTransform.position = frame.leftControllerPosition;
-            leftControllerTransform.rotation = frame.leftControllerRotation;
+            Vector3 leftControllerPosition = frame.leftControllerPosition;
+            Quaternion leftControllerRotation = frame.leftControllerRotation;
+            if (poseOffsetSettings != null && poseOffsetSettings.enablePoseOffsets)
+            {
+                ApplyPoseOffset(ref leftControllerPosition, ref leftControllerRotation, poseOffsetSettings.leftControllerOffset);
+            }
+            leftControllerTransform.position = leftControllerPosition;
+            leftControllerTransform.rotation = leftControllerRotation;
             SendControllerPose(leftControllerTransform, true, true); // Transform Unity pose to OpenVR pose
-            
+
             // Apply left controller button states
-          
             SendControllerAnalogValues(true, frame.leftTriggerState ? 1.0f : 0.0f, frame.leftGripState ? 1.0f : 0.0f);
-            
+
             // Apply right controller pose using transform
-            rightControllerTransform.position = frame.rightControllerPosition;
-            rightControllerTransform.rotation = frame.rightControllerRotation;
+            Vector3 rightControllerPosition = frame.rightControllerPosition;
+            Quaternion rightControllerRotation = frame.rightControllerRotation;
+            if (poseOffsetSettings != null && poseOffsetSettings.enablePoseOffsets)
+            {
+                ApplyPoseOffset(ref rightControllerPosition, ref rightControllerRotation, poseOffsetSettings.rightControllerOffset);
+            }
+            rightControllerTransform.position = rightControllerPosition;
+            rightControllerTransform.rotation = rightControllerRotation;
             SendControllerPose(rightControllerTransform, false, true); // Transform Unity pose to OpenVR pose
-            
+
             // Apply right controller button states
             SendControllerAnalogValues(false, frame.rightTriggerState ? 1.0f : 0.0f, frame.rightGripState ? 1.0f : 0.0f);
         }
