@@ -213,12 +213,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 164483980}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.001292035, y: 1.57088, z: 0.008814901}
+  m_LocalPosition: {x: 0, y: 1.57088, z: 0.008814901}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 6
+  m_RootOrder: 7
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!54 &164483985
 Rigidbody:
@@ -236,6 +236,37 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
+--- !u!1 &267811792
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 267811793}
+  m_Layer: 0
+  m_Name: Controller-Offset
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &267811793
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 267811792}
+  m_LocalRotation: {x: -0.043619405, y: 0, z: 0, w: 0.9990483}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_RootOrder: 4
+  m_LocalEulerAnglesHint: {x: -5, y: 0, z: 0}
 --- !u!1 &309387269
 GameObject:
   m_ObjectHideFlags: 0
@@ -763,14 +794,14 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 811000105}
-  m_LocalRotation: {x: -0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0.152, y: 1.151, z: 0.308}
+  m_LocalRotation: {x: 0.649883, y: -0.0133868735, z: -0.012989807, w: -0.7598053}
+  m_LocalPosition: {x: 0.06, y: 1.401, z: 0.452}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 8
-  m_LocalEulerAnglesHint: {x: -90, y: 0, z: 0}
+  m_RootOrder: 9
+  m_LocalEulerAnglesHint: {x: -81.084, y: 1.279, z: 0.865}
 --- !u!1 &900137488
 GameObject:
   m_ObjectHideFlags: 0
@@ -944,7 +975,7 @@ Transform:
   m_Children:
   - {fileID: 309387270}
   m_Father: {fileID: 0}
-  m_RootOrder: 5
+  m_RootOrder: 6
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &990495815
 MonoBehaviour:
@@ -1078,7 +1109,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 7
+  m_RootOrder: 8
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1859578383
 GameObject:
@@ -1113,7 +1144,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 4
+  m_RootOrder: 5
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1859578386
 MonoBehaviour:
@@ -1136,6 +1167,12 @@ MonoBehaviour:
   leftControllerPresetRotation: {x: 0, y: 0, z: 0}
   rightControllerPresetPosition: {x: 0, y: 0, z: 0}
   rightControllerPresetRotation: {x: 0, y: 0, z: 0}
+  poseOffsetSettings:
+    enablePoseOffsets: 1
+    applyOffsetsInPoseSpace: 1
+    hmdOffset: {fileID: 0}
+    leftControllerOffset: {fileID: 0}
+    rightControllerOffset: {fileID: 267811793}
   pipeName: VirtualDevicesControlPipe
   updateInterval: 0.0111
   maxFrameRate: 90
@@ -1169,14 +1206,14 @@ MonoBehaviour:
   useAsyncGPUReadback: 0
   useAsyncProcessing: 0
   useAutoUpdateRate: 0
-  updateInterval: 0.022
+  updateInterval: 0.02
   maxUpdatesBetweenSends: 3
   deviceController: {fileID: 1859578386}
   headTransform: {fileID: 164483984}
   leftControllerTransform: {fileID: 1295650898}
   rightControllerTransform: {fileID: 811000110}
-  triggerPressThreshold: 0.18
-  triggerReleaseThreshold: 0.5
+  triggerPressThreshold: 0.35
+  triggerReleaseThreshold: 0.45
   gripPressThreshold: 0.5
   gripReleaseThreshold: 0.4
   autoStop: 0
@@ -1216,7 +1253,7 @@ MonoBehaviour:
   availablePresets: []
   selectedPresetIndex: 0
   showDebugLogs: 1
-  enableTcpServer: 1
+  enableTcpServer: 0
   tcpServerPort: 12345
   maxConnections: 5
 --- !u!114 &1859578389

@@ -1,22 +1,26 @@
-# Ignore all .meta files
-*.meta
-
-# Unity-generated files
+# Unity cache/build artifacts
 [Ll]ibrary/
 [Tt]emp/
 [Oo]bj/
-[Bb]uild/
-[Bb]uilds/
+[Bb]uild*/
 [Ll]ogs/
 [Mm]emoryCaptures/
+UserSettings/
+sysinfo.txt
 
 # Unity Package Manager
-Packages/packages-lock.json
+# Keep manifest and lock so team has identical packages
+!Packages/manifest.json
+!Packages/packages-lock.json
 PackageCache/
 
-# Asset meta data should be tracked, but not user-specific settings
+# IDEs
+.idea/
+.vscode/
+*.code-workspace
+
+# Visual Studio / Rider misc
 *.csproj
-*.unityproj
 *.sln
 *.suo
 *.tmp
@@ -30,15 +34,13 @@ PackageCache/
 *.opendb
 *.VC.db
 
-# Rider / VS Code / JetBrains IDEs
-.idea/
-.vscode/
-*.code-workspace
+# OS noise
+.DS_Store
+Thumbs.db
+*.bak
+*.orig
 
-# Crash and debug reports
-sysinfo.txt
-
-# Builds
+# Build outputs
 *.apk
 *.aab
 *.xcodeproj
@@ -50,42 +52,15 @@ sysinfo.txt
 *.manifest
 *.ipa
 
-# Other
-.DS_Store
-Thumbs.db
-*.bak
-*.orig
-
 # Unity Collaborate cache
 .collabignore
 
-# Auto-generated meta
-*.meta
+# ProjectSettings — keep everything except per-user settings
+ProjectSettings/
+!ProjectSettings/ProjectVersion.txt
+!ProjectSettings/*.asset
+ProjectSettings/EditorUserSettings.asset
+ProjectSettings/Layouts/  # optional ignore
 
-# Ignore user-specific settings (can be shared optionally)
-ProjectSettings/EditorBuildSettings.asset
-ProjectSettings/EditorSettings.asset
-ProjectSettings/GraphicsSettings.asset
-ProjectSettings/InputManager.asset
-ProjectSettings/NavMeshAreas.asset
-ProjectSettings/Physics2DSettings.asset
-ProjectSettings/ProjectSettings.asset
-ProjectSettings/QualitySettings.asset
-ProjectSettings/TagManager.asset
-ProjectSettings/TimeManager.asset
-ProjectSettings/UnityConnectSettings.asset
-ProjectSettings/VFXManager.asset
-
-# But DO commit these project-wide settings:
-# ProjectSettings/ProjectVersion.txt
-# ProjectSettings/AudioManager.asset
-# ProjectSettings/DynamicsManager.asset
-# ProjectSettings/PhysicsManager.asset
-# ProjectSettings/PlayerSettings.asset
-# etc.
-
-# Uncomment if using Addressables
-# Assets/AddressableAssetsData/*.bin
-
-
-/Library/
+# Addressables (should be tracked)
+# !Assets/AddressableAssetsData/**
