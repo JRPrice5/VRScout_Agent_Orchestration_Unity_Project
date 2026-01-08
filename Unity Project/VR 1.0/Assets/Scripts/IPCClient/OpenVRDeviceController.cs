@@ -31,6 +31,9 @@ public class OpenVRDeviceController : MonoBehaviour
     
     [Tooltip("Transform that represents the right controller position and rotation")]
     public Transform rightControllerTransform;
+
+    [Tooltip("List of transforms for tracked devices")]
+    public List<Transform> trackerTransforms = new List<Transform>();
     
     [Header("Preset Transforms")]
     [Tooltip("Preset position for HMD to reset to (initialized from editor transform)")]
@@ -224,6 +227,15 @@ public class OpenVRDeviceController : MonoBehaviour
                 SendControllerPose(rightControllerTransform, false, true); // Transform Unity pose to OpenVR pose
             }
 
+            // Send tracker poses if available
+            for (int i = 0; i < trackerTransforms.Count; i++)
+            {
+                if (trackerTransforms[i] != null)
+                {
+                    SendTrackerPose(trackerTransforms[i], i, true);
+                }
+            }
+
             // Send test button presses if enabled
             if (sendTestButtonPresses)
             {
@@ -361,6 +373,64 @@ public class OpenVRDeviceController : MonoBehaviour
         catch (Exception e)
         {
             LogDebug($"Error sending HMD pose: {e.Message}");
+            DisconnectFromServer();
+        }
+    }
+
+    // Send controller pose to the server
+    private void SendTrackerPose(Transform trackerTransform, int trackerId, bool transformToOpenVR = false)
+    {
+        if (!isConnected) return;
+
+        try
+        {
+            // Get position and rotation
+            Vector3 position = trackerTransform.position;
+            Quaternion rotation = trackerTransform.rotation;
+
+            // Ensure quaternion is valid (not NaN)
+            if (!IsQuaternionValid(rotation))
+            {
+                rotation = Quaternion.identity;
+                LogDebug($"Invalid tracker {trackerId} quaternion detected, using identity instead");
+            }
+            
+            // Get velocity and angular velocity (if available via Rigidbody)
+            Vector3 velocity = Vector3.zero;
+            Vector3 angularVelocity = Vector3.zero;
+            
+            Rigidbody rb = trackerTransform.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                velocity = rb.velocity;
+                angularVelocity = rb.angularVelocity;
+            }
+
+            // Transform from Unity to OpenVR coordinate system if requested
+            if (transformToOpenVR)
+            {
+                position.z = -position.z;
+                rotation.x = -rotation.x;
+                rotation.y = -rotation.y;
+                velocity.z = -velocity.z;
+                angularVelocity.x = -angularVelocity.x;
+                angularVelocity.y = -angularVelocity.y;
+            }
+
+            // Create JSON message
+            string json = $"{{\"command\":\"tracker_pose\",\"tracker_id\":{trackerId}," +
+                          $"\"pos_x\":{position.x},\"pos_y\":{position.y},\"pos_z\":{position.z}," +
+                          $"\"quat_w\":{rotation.w},\"quat_x\":{rotation.x},\"quat_y\":{rotation.y},\"quat_z\":{rotation.z}," +
+                          $"\"vel_x\":{velocity.x},\"vel_y\":{velocity.y},\"vel_z\":{velocity.z}," +
+                          $"\"ang_vel_x\":{angularVelocity.x},\"ang_vel_y\":{angularVelocity.y},\"ang_vel_z\":{angularVelocity.z}" +
+                          $"}}";
+            
+            // Send message
+            pipeWriter.WriteLine(json);
+        }
+        catch (Exception e)
+        {
+            LogDebug($"Error sending tracker pose: {e.Message}");
             DisconnectFromServer();
         }
     }

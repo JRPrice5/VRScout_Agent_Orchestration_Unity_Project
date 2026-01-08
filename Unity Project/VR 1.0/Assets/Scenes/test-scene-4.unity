@@ -213,7 +213,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 164483980}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.55, z: 0}
+  m_LocalPosition: {x: 0, y: 1.6140501, z: 0}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -764,7 +764,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 811000105}
   m_LocalRotation: {x: -0.10665355, y: -0.07642189, z: 0.32020083, w: 0.93821967}
-  m_LocalPosition: {x: 0.237, y: 0.8859498, z: 0.1376363}
+  m_LocalPosition: {x: 0.237, y: 0.95, z: 0.1376363}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1073,7 +1073,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1295650893}
   m_LocalRotation: {x: -0.037646513, y: -0.07618674, z: -0.39721906, w: 0.91378087}
-  m_LocalPosition: {x: -0.187204, y: 0.8667806, z: 0.09413853}
+  m_LocalPosition: {x: -0.187204, y: 0.9308308, z: 0.09413853}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1138,6 +1138,12 @@ MonoBehaviour:
   leftControllerPresetRotation: {x: 0, y: 0, z: 0}
   rightControllerPresetPosition: {x: 0, y: 0, z: 0}
   rightControllerPresetRotation: {x: 0, y: 0, z: 0}
+  poseOffsetSettings:
+    enablePoseOffsets: 0
+    applyOffsetsInPoseSpace: 1
+    hmdOffset: {fileID: 0}
+    leftControllerOffset: {fileID: 0}
+    rightControllerOffset: {fileID: 0}
   pipeName: VirtualDevicesControlPipe
   updateInterval: 0.0111
   maxFrameRate: 90
