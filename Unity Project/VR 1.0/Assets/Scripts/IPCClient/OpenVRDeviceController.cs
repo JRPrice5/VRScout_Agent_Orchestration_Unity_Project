@@ -12,6 +12,23 @@ using System.Collections.Generic;
 /// </summary>
 public class OpenVRDeviceController : MonoBehaviour
 {
+    public enum PresetDeviceType
+    {
+        HMD,
+        LeftController,
+        RightController,
+        Tracker
+    }
+
+    [Serializable]
+    public class PresetTransformEntry
+    {
+        public PresetDeviceType deviceType;
+        public int trackerIndex;
+        public Vector3 position;
+        public Vector3 rotation;
+    }
+
     [Serializable]
     private class PoseOffsetSettings
     {
@@ -36,23 +53,8 @@ public class OpenVRDeviceController : MonoBehaviour
     public List<Transform> trackerTransforms = new List<Transform>();
     
     [Header("Preset Transforms")]
-    [Tooltip("Preset position for HMD to reset to (initialized from editor transform)")]
-    public Vector3 hmdPresetPosition;
-    
-    [Tooltip("Preset rotation for HMD to reset to (initialized from editor transform)")]
-    public Vector3 hmdPresetRotation;
-    
-    [Tooltip("Preset position for left controller to reset to (initialized from editor transform)")]
-    public Vector3 leftControllerPresetPosition;
-    
-    [Tooltip("Preset rotation for left controller to reset to (initialized from editor transform)")]
-    public Vector3 leftControllerPresetRotation;
-    
-    [Tooltip("Preset position for right controller to reset to (initialized from editor transform)")]
-    public Vector3 rightControllerPresetPosition;
-    
-    [Tooltip("Preset rotation for right controller to reset to (initialized from editor transform)")]
-    public Vector3 rightControllerPresetRotation;
+    [Tooltip("Preset transforms for tracked devices (HMD, controllers, and trackers).")]
+    public List<PresetTransformEntry> presetTransforms = new List<PresetTransformEntry>();
 
     [Header("Pose Offset Settings")]
     [SerializeField]
@@ -146,28 +148,70 @@ public class OpenVRDeviceController : MonoBehaviour
     {
         try
         {
-            // Save HMD transform
-            if (hmdTransform != null)
+            if (presetTransforms == null)
             {
-                hmdPresetPosition = hmdTransform.position;
-                hmdPresetRotation = hmdTransform.rotation.eulerAngles;
-                LogDebug("Saved HMD transform as preset");
+                presetTransforms = new List<PresetTransformEntry>();
             }
-            
-            // Save left controller transform
-            if (leftControllerTransform != null)
+
+            if (presetTransforms.Count == 0)
             {
-                leftControllerPresetPosition = leftControllerTransform.position;
-                leftControllerPresetRotation = leftControllerTransform.rotation.eulerAngles;
-                LogDebug("Saved left controller transform as preset");
-            }
-            
-            // Save right controller transform
-            if (rightControllerTransform != null)
-            {
-                rightControllerPresetPosition = rightControllerTransform.position;
-                rightControllerPresetRotation = rightControllerTransform.rotation.eulerAngles;
-                LogDebug("Saved right controller transform as preset");
+                presetTransforms.Clear();
+
+                if (hmdTransform != null)
+                {
+                    presetTransforms.Add(new PresetTransformEntry
+                    {
+                        deviceType = PresetDeviceType.HMD,
+                        trackerIndex = -1,
+                        position = hmdTransform.position,
+                        rotation = hmdTransform.rotation.eulerAngles
+                    });
+                    LogDebug("Saved HMD transform as preset");
+                }
+
+                if (leftControllerTransform != null)
+                {
+                    presetTransforms.Add(new PresetTransformEntry
+                    {
+                        deviceType = PresetDeviceType.LeftController,
+                        trackerIndex = -1,
+                        position = leftControllerTransform.position,
+                        rotation = leftControllerTransform.rotation.eulerAngles
+                    });
+                    LogDebug("Saved left controller transform as preset");
+                }
+
+                if (rightControllerTransform != null)
+                {
+                    presetTransforms.Add(new PresetTransformEntry
+                    {
+                        deviceType = PresetDeviceType.RightController,
+                        trackerIndex = -1,
+                        position = rightControllerTransform.position,
+                        rotation = rightControllerTransform.rotation.eulerAngles
+                    });
+                    LogDebug("Saved right controller transform as preset");
+                }
+
+                if (trackerTransforms != null)
+                {
+                    for (int i = 0; i < trackerTransforms.Count; i++)
+                    {
+                        var t = trackerTransforms[i];
+                        if (t == null)
+                        {
+                            continue;
+                        }
+
+                        presetTransforms.Add(new PresetTransformEntry
+                        {
+                            deviceType = PresetDeviceType.Tracker,
+                            trackerIndex = i,
+                            position = t.position,
+                            rotation = t.rotation.eulerAngles
+                        });
+                    }
+                }
             }
         }
         catch (Exception e)
@@ -1055,31 +1099,63 @@ public class OpenVRDeviceController : MonoBehaviour
     {
         try
         {
-            // Reset HMD transform
-            if (hmdTransform != null)
+            if (presetTransforms == null || presetTransforms.Count == 0)
             {
-                hmdTransform.position = hmdPresetPosition;
-                hmdTransform.rotation = Quaternion.Euler(hmdPresetRotation);
-                SendHMDPose(hmdTransform, true);
-                LogDebug("Reset HMD to preset position and rotation");
+                return;
             }
-            
-            // Reset left controller transform
-            if (leftControllerTransform != null)
+
+            for (int i = 0; i < presetTransforms.Count; i++)
             {
-                leftControllerTransform.position = leftControllerPresetPosition;
-                leftControllerTransform.rotation = Quaternion.Euler(leftControllerPresetRotation);
-                SendControllerPose(leftControllerTransform, true, true);
-                LogDebug("Reset left controller to preset position and rotation");
-            }
-            
-            // Reset right controller transform
-            if (rightControllerTransform != null)
-            {
-                rightControllerTransform.position = rightControllerPresetPosition;
-                rightControllerTransform.rotation = Quaternion.Euler(rightControllerPresetRotation);
-                SendControllerPose(rightControllerTransform, false, true);
-                LogDebug("Reset right controller to preset position and rotation");
+                var entry = presetTransforms[i];
+
+                if (entry == null)
+                {
+                    continue;
+                }
+
+                if (entry.deviceType == PresetDeviceType.HMD)
+                {
+                    if (hmdTransform == null) continue;
+                    hmdTransform.position = entry.position;
+                    hmdTransform.rotation = Quaternion.Euler(entry.rotation);
+                    SendHMDPose(hmdTransform, true);
+                    LogDebug("Reset HMD to preset position and rotation");
+                    continue;
+                }
+
+                if (entry.deviceType == PresetDeviceType.LeftController)
+                {
+                    if (leftControllerTransform == null) continue;
+                    leftControllerTransform.position = entry.position;
+                    leftControllerTransform.rotation = Quaternion.Euler(entry.rotation);
+                    SendControllerPose(leftControllerTransform, true, true);
+                    LogDebug("Reset left controller to preset position and rotation");
+                    continue;
+                }
+
+                if (entry.deviceType == PresetDeviceType.RightController)
+                {
+                    if (rightControllerTransform == null) continue;
+                    rightControllerTransform.position = entry.position;
+                    rightControllerTransform.rotation = Quaternion.Euler(entry.rotation);
+                    SendControllerPose(rightControllerTransform, false, true);
+                    LogDebug("Reset right controller to preset position and rotation");
+                    continue;
+                }
+
+                if (entry.deviceType == PresetDeviceType.Tracker)
+                {
+                    if (trackerTransforms == null) continue;
+                    if (entry.trackerIndex < 0 || entry.trackerIndex >= trackerTransforms.Count) continue;
+                    var trackerTransform = trackerTransforms[entry.trackerIndex];
+                    if (trackerTransform == null) continue;
+
+                    trackerTransform.position = entry.position;
+                    trackerTransform.rotation = Quaternion.Euler(entry.rotation);
+                    SendTrackerPose(trackerTransform, entry.trackerIndex, true);
+                    LogDebug($"Reset tracker {entry.trackerIndex} to preset position and rotation");
+                    continue;
+                }
             }
         }
         catch (Exception e)

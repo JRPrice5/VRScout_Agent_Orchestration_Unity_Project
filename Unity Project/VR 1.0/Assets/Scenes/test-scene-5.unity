@@ -1471,7 +1471,7 @@ MonoBehaviour:
   enableTextureCompression: 1
   useAsyncGPUReadback: 0
   useAsyncProcessing: 0
-  useAutoUpdateRate: 1
+  useAutoUpdateRate: 0
   updateInterval: 0.02
   maxUpdatesBetweenSends: 3
   deviceController: {fileID: 1859578386}
