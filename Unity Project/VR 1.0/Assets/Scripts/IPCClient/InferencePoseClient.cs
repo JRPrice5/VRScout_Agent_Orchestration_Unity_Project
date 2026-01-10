@@ -2058,6 +2058,22 @@ namespace CLOVR.IPCClient
                     StoreControllerInputValues(leftIndexTrigger, rightIndexTrigger, leftHandTrigger, rightHandTrigger,
                                               leftThumbstickX, leftThumbstickY, rightThumbstickX, rightThumbstickY);
                 }
+
+                // Optional: parse generic tracker poses (appended after thumbsticks)
+                // Each tracker: 3 position + 4 rotation = 7 floats. Total for 3 trackers = 21 floats.
+                // Backward compatible: only parse if enough values are present.
+                int remaining = action.Length - index;
+                if (remaining >= 21)
+                {
+                    frame.genericTracker1Position = new Vector3(action[index++], action[index++], action[index++]);
+                    frame.genericTracker1Rotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
+
+                    frame.genericTracker2Position = new Vector3(action[index++], action[index++], action[index++]);
+                    frame.genericTracker2Rotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
+
+                    frame.genericTracker3Position = new Vector3(action[index++], action[index++], action[index++]);
+                    frame.genericTracker3Rotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
+                }
                 
                 // Apply the pose to OpenVR devices
                 deviceController.ApplyPoseToOpenVR(frame);

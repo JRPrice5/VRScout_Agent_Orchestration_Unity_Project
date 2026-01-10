@@ -1142,5 +1142,13 @@ namespace XRT_OVR_Grabber
         public bool rightGripState = false;
         public float rightTriggerValue = 0.0f;
         public float rightGripValue = 0.0f;
+
+        // Generic trackers
+        public Vector3 genericTracker1Position;
+        public Quaternion genericTracker1Rotation;
+        public Vector3 genericTracker2Position;
+        public Quaternion genericTracker2Rotation;
+        public Vector3 genericTracker3Position;
+        public Quaternion genericTracker3Rotation;
     }
 }

@@ -1139,6 +1139,30 @@ public class OpenVRDeviceController : MonoBehaviour
 
             // Apply right controller button states
             SendControllerAnalogValues(false, frame.rightTriggerState ? 1.0f : 0.0f, frame.rightGripState ? 1.0f : 0.0f);
+
+            // Apply generic tracker poses if available
+            // Backward compatible: only apply if trackerTransforms are configured.
+            if (trackerTransforms != null)
+            {
+                if (trackerTransforms.Count > 0 && trackerTransforms[0] != null)
+                {
+                    trackerTransforms[0].position = frame.genericTracker1Position;
+                    trackerTransforms[0].rotation = frame.genericTracker1Rotation;
+                    SendTrackerPose(trackerTransforms[0], 0, true);
+                }
+                if (trackerTransforms.Count > 1 && trackerTransforms[1] != null)
+                {
+                    trackerTransforms[1].position = frame.genericTracker2Position;
+                    trackerTransforms[1].rotation = frame.genericTracker2Rotation;
+                    SendTrackerPose(trackerTransforms[1], 1, true);
+                }
+                if (trackerTransforms.Count > 2 && trackerTransforms[2] != null)
+                {
+                    trackerTransforms[2].position = frame.genericTracker3Position;
+                    trackerTransforms[2].rotation = frame.genericTracker3Rotation;
+                    SendTrackerPose(trackerTransforms[2], 2, true);
+                }
+            }
         }
         catch (Exception e)
         {
