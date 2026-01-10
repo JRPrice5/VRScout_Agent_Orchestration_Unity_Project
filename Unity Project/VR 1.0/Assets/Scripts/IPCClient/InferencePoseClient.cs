@@ -250,6 +250,9 @@ namespace CLOVR.IPCClient
         private Quaternion latestLeftControllerRotation = Quaternion.identity;
         private Vector3 latestRightControllerPosition = Vector3.zero;
         private Quaternion latestRightControllerRotation = Quaternion.identity;
+        private readonly Vector3[] latestTrackerPositions = new Vector3[3] { Vector3.zero, Vector3.zero, Vector3.zero };
+        private readonly Quaternion[] latestTrackerRotations = new Quaternion[3] { Quaternion.identity, Quaternion.identity, Quaternion.identity };
+        private readonly bool[] latestTrackerPoseValid = new bool[3] { false, false, false };
         private bool useLatestPoseValues = false;
         
         // Enhanced texture pooling for better performance
@@ -947,6 +950,37 @@ namespace CLOVR.IPCClient
             qpos.Add(leftThumbstickY);
             qpos.Add(rightThumbstickX);
             qpos.Add(rightThumbstickY);
+            
+            // Append generic tracker poses if trackers are configured.
+            // Each tracker: 3 position + 4 rotation = 7 floats. Total for 3 trackers = 21 floats.
+            // Backward compatible: only append if tracker transforms exist in the OpenVRDeviceController.
+            if (deviceController != null && deviceController.trackerTransforms != null && deviceController.trackerTransforms.Count > 0)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    Vector3 pos = Vector3.zero;
+                    Quaternion rot = Quaternion.identity;
+	
+                    if (useLatestPoseValues && latestTrackerPoseValid[i])
+                    {
+                        pos = latestTrackerPositions[i];
+                        rot = latestTrackerRotations[i];
+                    }
+                    else if (i < deviceController.trackerTransforms.Count && deviceController.trackerTransforms[i] != null)
+                    {
+                        pos = deviceController.trackerTransforms[i].position;
+                        rot = deviceController.trackerTransforms[i].rotation;
+                    }
+	
+                    qpos.Add(pos.x);
+                    qpos.Add(pos.y);
+                    qpos.Add(pos.z);
+                    qpos.Add(rot.x);
+                    qpos.Add(rot.y);
+                    qpos.Add(rot.z);
+                    qpos.Add(rot.w);
+                }
+            }
             
             EndTiming("GetCurrentQPos");
             return qpos.ToArray();
@@ -2060,19 +2094,34 @@ namespace CLOVR.IPCClient
                 }
 
                 // Optional: parse generic tracker poses (appended after thumbsticks)
-                // Each tracker: 3 position + 4 rotation = 7 floats. Total for 3 trackers = 21 floats.
-                // Backward compatible: only parse if enough values are present.
+                // Each tracker: 3 position + 4 rotation = 7 floats.
+                // Backward compatible: parse as many complete tracker chunks as are present (up to 3).
                 int remaining = action.Length - index;
-                if (remaining >= 21)
+                int trackerCount = Mathf.Min(3, remaining / 7);
+                for (int t = 0; t < trackerCount; t++)
                 {
-                    frame.genericTracker1Position = new Vector3(action[index++], action[index++], action[index++]);
-                    frame.genericTracker1Rotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
+                    Vector3 pos = new Vector3(action[index++], action[index++], action[index++]);
+                    Quaternion rot = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
 
-                    frame.genericTracker2Position = new Vector3(action[index++], action[index++], action[index++]);
-                    frame.genericTracker2Rotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
+                    if (t == 0)
+                    {
+                        frame.genericTracker1Position = pos;
+                        frame.genericTracker1Rotation = rot;
+                    }
+                    else if (t == 1)
+                    {
+                        frame.genericTracker2Position = pos;
+                        frame.genericTracker2Rotation = rot;
+                    }
+                    else if (t == 2)
+                    {
+                        frame.genericTracker3Position = pos;
+                        frame.genericTracker3Rotation = rot;
+                    }
 
-                    frame.genericTracker3Position = new Vector3(action[index++], action[index++], action[index++]);
-                    frame.genericTracker3Rotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
+                    latestTrackerPositions[t] = pos;
+                    latestTrackerRotations[t] = rot;
+                    latestTrackerPoseValid[t] = true;
                 }
                 
                 // Apply the pose to OpenVR devices
@@ -2125,6 +2174,12 @@ namespace CLOVR.IPCClient
             latestLeftControllerRotation = Quaternion.identity;
             latestRightControllerPosition = Vector3.zero;
             latestRightControllerRotation = Quaternion.identity;
+            for (int i = 0; i < 3; i++)
+            {
+                latestTrackerPositions[i] = Vector3.zero;
+                latestTrackerRotations[i] = Quaternion.identity;
+                latestTrackerPoseValid[i] = false;
+            }
             useLatestPoseValues = false;
             
             // Clear action queue
