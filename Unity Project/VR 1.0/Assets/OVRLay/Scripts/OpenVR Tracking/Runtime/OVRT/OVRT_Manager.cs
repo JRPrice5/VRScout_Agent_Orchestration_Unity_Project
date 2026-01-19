@@ -763,8 +763,10 @@ namespace OVRT
                         else
                         {
                             startTime = timeAtFrameCollect;
-                            lockTime = true;
-                            loggingManager.TryWritePoseEpisodeAnchor(timeAtFrameCollect);
+                            if(loggingManager.TryWritePoseEpisodeAnchor(timeAtFrameCollect))
+                            {
+                                lockTime = true;
+                            }
                         }
                     }
                     else

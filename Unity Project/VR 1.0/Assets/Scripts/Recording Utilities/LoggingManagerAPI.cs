@@ -543,22 +543,26 @@ namespace XRT_OVR_Grabber
             timeSpentRecording = 0.0f;
         }
 
-        public void TryWritePoseEpisodeAnchor(float unityTimeS)
+        public bool TryWritePoseEpisodeAnchor(float unityTimeS)
         {
             if (_poseEpisodeAnchorWritten)
             {
-                return;
+                return false;
             }
 
-            if (FileIO == null || string.IsNullOrWhiteSpace(FileIO.storageLocPoseEpisodeAnchor))
+            if (string.IsNullOrWhiteSpace(FileIO.storageLocPoseEpisodeAnchor))
             {
-                return;
+                UnityEngine.Debug.LogError("Pose episode anchor file path is null or empty.");
+                return false;
             }
 
             try
             {
                 long qpc = Stopwatch.GetTimestamp();
                 long qpcFreq = Stopwatch.Frequency;
+
+                long tick100ns = Environment.TickCount64 * 10000;
+                const long tickFreq = 10000000;
 
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(FileIO.storageLocPoseEpisodeAnchor)) ?? ".");
 
@@ -570,13 +574,19 @@ namespace XRT_OVR_Grabber
                     writer.Write(qpc.ToString(CultureInfo.InvariantCulture));
                     writer.Write(",\"qpc_freq\":");
                     writer.Write(qpcFreq.ToString(CultureInfo.InvariantCulture));
+                    writer.Write(",\"tick_100ns\":");
+                    writer.Write(tick100ns.ToString(CultureInfo.InvariantCulture));
+                    writer.Write(",\"tick_freq\":");
+                    writer.Write(tickFreq.ToString(CultureInfo.InvariantCulture));
                     writer.WriteLine("}");
                 }
 
                 _poseEpisodeAnchorWritten = true;
+                return true;
             }
             catch
             {
+                return false;
             }
         }
 
