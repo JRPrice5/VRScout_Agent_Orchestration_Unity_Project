@@ -9,6 +9,8 @@ using UnityEditor;
 using Valve.VR;
 using UnityEngine.Events;
 using System.IO;
+using System.Diagnostics;
+using System.Globalization;
 
 
 namespace XRT_OVR_Grabber
@@ -129,6 +131,12 @@ namespace XRT_OVR_Grabber
         public bool enableMicrophoneWavExport = false;
 
         [SerializeField]
+        public bool recordVRAudio = false;
+
+        [SerializeField]
+        public string vrAudioWrapperExePath = "";
+
+        [SerializeField]
         public bool exportQuestionnairesOnRecEnd = true;
 
         [SerializeField]
@@ -164,6 +172,9 @@ namespace XRT_OVR_Grabber
         private UnityAction<bool> _headsetOnHead; 
         private UnityAction _appendControllerRecord; 
         private MicrophoneRecordingAPI _microphoneAPI;
+        private ExternalVRAudioRecorder _vrAudioRecorder;
+
+        private bool _poseEpisodeAnchorWritten = false;
 
         /// <summary> Class that holds all the settings used in the project.  </summary> 
         ProjectSettings settingsClass;
@@ -299,7 +310,7 @@ namespace XRT_OVR_Grabber
             xmlFileForProjectSettings = outputName;
 
             settingsClass = PackageProjectSettingsClass();
-            //Debug.Log(outputName);
+            //UnityEngine.Debug.Log(outputName);
             readerAndWriterXML.Write_XML_ProjectSettings(settingsClass, outputName);
         }
 
@@ -394,9 +405,10 @@ namespace XRT_OVR_Grabber
         {
             timeStartedRecording = Time.frameCount;
             interactionPoseBuffer.Clear();
+            _poseEpisodeAnchorWritten = false;
             if (isRecording)
             {
-                Debug.LogWarning("Recording already in progress!!!");
+                UnityEngine.Debug.LogWarning("Recording already in progress!!!");
                 return;
             }
 
@@ -416,11 +428,36 @@ namespace XRT_OVR_Grabber
                 }
                 
 
-                Debug.Log("File locations set!");
+                UnityEngine.Debug.Log("File locations set!");
                 isRecording = true;
                 numberOfRecordedSessions++;
-                _microphoneAPI.SetMicIndex(microphoneIndex); 
-                _microphoneAPI.StartRecordingMic(microphoneDurationInSecs);
+
+                if (recordMicrophone)
+                {
+                    _microphoneAPI.SetMicIndex(microphoneIndex);
+                    _microphoneAPI.StartRecordingMic(microphoneDurationInSecs);
+                }
+
+                if (recordVRAudio)
+                {
+                    string wrapperPath = vrAudioWrapperExePath;
+                    if (string.IsNullOrWhiteSpace(wrapperPath))
+                    {
+                        wrapperPath = Path.Combine(Application.streamingAssetsPath, "AudioWrapper", "VRScoutAudioWrapper.exe");
+                    }
+
+                    double audioStartTimestamp = Time.realtimeSinceStartup;
+                    _vrAudioRecorder.StartRecording(
+                        wrapperPath,
+                        FileIO.storageLocVRAudioWav,
+                        FileIO.storageLocVRAudioTimestamps,
+                        FileIO.storageLocVRAudioTimestampsCsv,
+                        FileIO.storageLocPoseEpisodeAnchor,
+                        FileIO.storageLocVRAudioMeta,
+                        FileIO.storageLocVRAudioStopFile,
+                        audioStartTimestamp);
+                }
+
                 trialNumber++;
                 UpdateTotalDevicesConnected(0);
                 firstPassInitialization = true;
@@ -428,7 +465,7 @@ namespace XRT_OVR_Grabber
             }
             else
             {
-                Debug.LogError("Invalid recording settings.");
+                UnityEngine.Debug.LogError("Invalid recording settings.");
                 return;
             }
              
@@ -476,7 +513,17 @@ namespace XRT_OVR_Grabber
         public void StopRecording()
         {
             isRecording = false;
-            _microphoneAPI.StopRecordingMic(FileIO.storageLocMicrophone);
+            _poseEpisodeAnchorWritten = false;
+
+            if (recordMicrophone)
+            {
+                _microphoneAPI.StopRecordingMic(FileIO.storageLocMicrophone);
+            }
+
+            if (recordVRAudio)
+            {
+                _vrAudioRecorder.StopRecording();
+            }
 
             //if (exportQuestionnairesOnRecEnd)
             {
@@ -494,6 +541,43 @@ namespace XRT_OVR_Grabber
             }
 
             timeSpentRecording = 0.0f;
+        }
+
+        public void TryWritePoseEpisodeAnchor(float unityTimeS)
+        {
+            if (_poseEpisodeAnchorWritten)
+            {
+                return;
+            }
+
+            if (FileIO == null || string.IsNullOrWhiteSpace(FileIO.storageLocPoseEpisodeAnchor))
+            {
+                return;
+            }
+
+            try
+            {
+                long qpc = Stopwatch.GetTimestamp();
+                long qpcFreq = Stopwatch.Frequency;
+
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(FileIO.storageLocPoseEpisodeAnchor)) ?? ".");
+
+                using (var writer = new StreamWriter(FileIO.storageLocPoseEpisodeAnchor, append: false, encoding: new System.Text.UTF8Encoding(false)))
+                {
+                    writer.Write("{\"event\":\"episode_anchor\",\"unity_time_s\":");
+                    writer.Write(unityTimeS.ToString("R", CultureInfo.InvariantCulture));
+                    writer.Write(",\"qpc_ticks\":");
+                    writer.Write(qpc.ToString(CultureInfo.InvariantCulture));
+                    writer.Write(",\"qpc_freq\":");
+                    writer.Write(qpcFreq.ToString(CultureInfo.InvariantCulture));
+                    writer.WriteLine("}");
+                }
+
+                _poseEpisodeAnchorWritten = true;
+            }
+            catch
+            {
+            }
         }
 
         /// <summary>  
@@ -528,19 +612,19 @@ namespace XRT_OVR_Grabber
                 {
                     if (!(obsWebsocket.webSocketStatus == OBSWebSocketWatcher.WebSocketStateThread.PriorConnection))// && !lockRecordingOBSStatus)
                     {
-                        Debug.Log("OBS status not ready.");
+                        UnityEngine.Debug.Log("OBS status not ready.");
                         return;
                     }
                 }
 
                 if (pauseRecording)
                 {
-                    Debug.Log("Recording Paused");
+                    UnityEngine.Debug.Log("Recording Paused");
                     return;
                 }
 
                 fileIsDone = false; 
-                Debug.Log("Recording...");
+                UnityEngine.Debug.Log("Recording...");
                 timeSpentRecording += Time.deltaTime;
                 if (interactionPoseBuffer.Count >= bufferSize)
                 {
@@ -552,7 +636,7 @@ namespace XRT_OVR_Grabber
             }
             else if (interactionPoseBuffer.Count > 0 && !isRecording)//Store the remainder of the buffers after recording 
             {
-                Debug.Log("Post recording");
+                UnityEngine.Debug.Log("Post recording");
                 var tempBuffer = interactionPoseBuffer.GetRange(0, interactionPoseBuffer.Count);
                 interactionPoseBuffer.RemoveRange(0, interactionPoseBuffer.Count);
                 FileIO.RunSave(tempBuffer, connectedDevices);
@@ -615,6 +699,10 @@ namespace XRT_OVR_Grabber
         {
             ClearHistory();
             UI_SaveProjectSettingsClass();
+            if (_vrAudioRecorder != null)
+            {
+                _vrAudioRecorder.StopRecording();
+            }
             //obsManager.StopOBS();
 
 
@@ -646,6 +734,7 @@ namespace XRT_OVR_Grabber
             
             FileIO = new IOManager(fileExtension, outputFolder, projectName, trialNumber);
             _microphoneAPI = new MicrophoneRecordingAPI();
+            _vrAudioRecorder = new ExternalVRAudioRecorder();
             overlay = GameObject.Find("Unity_Overlay In Game").GetComponent<Unity_Overlay>();
             overlayGameObj = GameObject.Find("Unity_Overlay In Game");
         }

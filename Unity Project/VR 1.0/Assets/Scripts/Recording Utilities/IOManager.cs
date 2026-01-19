@@ -25,10 +25,16 @@ namespace XRT_OVR_Grabber
 		public string storageLocQuestionnaire; 
 		public string storageLocPoseAndInteractions;
 		public string storageLocSkeletons;
+		public string storageLocPoseEpisodeAnchor;
 		public string storageLocMicrophone;
 		public string storageLocVideo; 
 		public string storageLocProjectProperties;
 		public string storageOutputLocationMicrophone;
+		public string storageLocVRAudioWav;
+		public string storageLocVRAudioTimestamps;
+		public string storageLocVRAudioTimestampsCsv;
+		public string storageLocVRAudioMeta;
+		public string storageLocVRAudioStopFile;
 
 
 		/// <summary> Constructor, initializes with details about file extensions, output folder, project name, and trial number  </summary>
@@ -66,10 +72,11 @@ namespace XRT_OVR_Grabber
 			currentProjectOutput = outputLocation;
  
 			//Create and set pose and interaction location
-			storageLocPoseAndInteractions = Path.Combine(outputLocation, "Poses");
-			VerifyOrCreateDirectory(storageLocPoseAndInteractions);
-			storageLocSkeletons = Path.Combine(storageLocPoseAndInteractions, "Skeleton_Data_" + timeStamp + ".csv");
-			storageLocPoseAndInteractions = Path.Combine(storageLocPoseAndInteractions, "Poses_and_Interactions_" + timeStamp + ".csv");
+			var posesPath = Path.Combine(outputLocation, "Poses");
+			VerifyOrCreateDirectory(posesPath);
+			storageLocPoseEpisodeAnchor = Path.Combine(posesPath, "Episode_Anchor_" + timeStamp + ".json");
+			storageLocSkeletons = Path.Combine(posesPath, "Skeleton_Data_" + timeStamp + ".csv");
+			storageLocPoseAndInteractions = Path.Combine(posesPath, "Poses_and_Interactions_" + timeStamp + ".csv");
 
 			//Create and set questionnaire location.
 			storageLocQuestionnaire			= Path.Combine(outputLocation, "Questionnaires");  //"questionnaire_"  + timeStamp;
@@ -98,6 +105,14 @@ namespace XRT_OVR_Grabber
 			VerifyOrCreateDirectory(microphonePath);
 			storageOutputLocationMicrophone = microphonePath;
 			storageLocMicrophone = microphonePath + "/Audio_Recording_" + timeStamp + ".wav";
+
+			var vrAudioPath = Path.Combine(outputLocation + "VR_Audio_recordings");
+			VerifyOrCreateDirectory(vrAudioPath);
+			storageLocVRAudioWav = vrAudioPath + "/VR_Audio_" + timeStamp + ".wav";
+			storageLocVRAudioTimestamps = vrAudioPath + "/VR_Audio_" + timeStamp + "_timestamps.jsonl";
+			storageLocVRAudioTimestampsCsv = vrAudioPath + "/VR_Audio_" + timeStamp + "_timestamps.csv";
+			storageLocVRAudioMeta = vrAudioPath + "/VR_Audio_" + timeStamp + "_meta.csv";
+			storageLocVRAudioStopFile = vrAudioPath + "/VR_Audio_" + timeStamp + "_stop.txt";
 
 			return true;
 		}

@@ -76,6 +76,9 @@ namespace XRT_OVR_Grabber
         Toggle recordTheMicrophoneToggle;
 
         [SerializeField]
+        Toggle recordVRAudioToggle;
+
+        [SerializeField]
         Toggle imageRecordingToggle;
 
         [SerializeField]
@@ -225,6 +228,11 @@ namespace XRT_OVR_Grabber
             else
             {
                 loggerManager.recordMicrophone = false;
+            }
+
+            if (recordVRAudioToggle != null)
+            {
+                loggerManager.recordVRAudio = recordVRAudioToggle.isOn;
             }
 
             if (useJPGForPictureRecording.isOn)

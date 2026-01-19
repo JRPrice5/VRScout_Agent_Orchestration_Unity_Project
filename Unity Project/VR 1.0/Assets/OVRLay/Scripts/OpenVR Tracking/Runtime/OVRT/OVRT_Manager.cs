@@ -21,6 +21,7 @@ using UnityEngine.Events;
 using Valve.VR;
 using UnityEngine.Rendering;
 using System.Linq;
+using System.Diagnostics;
 
 /// <summary>
 ///  Reference Section used for getting a texture from GPU to CPU and out to a file in near-realtime and low latency cost. 
@@ -170,7 +171,7 @@ namespace OVRT
 
             if (!File.Exists(steamVrSettingsPath))
             {
-                Debug.LogWarning("[OVRT] Could not find SteamVR configuration file!");
+                UnityEngine.Debug.LogWarning("[OVRT] Could not find SteamVR configuration file!");
                 return trackerBindings;
             }
 
@@ -184,7 +185,7 @@ namespace OVRT
                 var trackers = steamVrSettings["trackers"].ToObject<Dictionary<string, string>>();
                 foreach (var pair in trackers)
                 {
-                    Debug.Log(pair);
+                    UnityEngine.Debug.Log(pair);
 
                     trackerBindings.Add(pair.Key.Replace("/devices/htc/vive_tracker", ""), pair.Value);    
                 }
@@ -273,7 +274,7 @@ namespace OVRT
         {
             if (!OpenVR.IsRuntimeInstalled())
             {
-                Debug.LogError("[OVRT] SteamVR runtime not installed!");
+                UnityEngine.Debug.LogError("[OVRT] SteamVR runtime not installed!");
                 return;
             }
 
@@ -292,14 +293,14 @@ namespace OVRT
             if (initError != EVRInitError.None)
             {
                 var initErrorString = OpenVR.GetStringForHmdError(initError);
-                Debug.LogError($"[OVRT] Could not initialize OpenVR tracking: {initErrorString}");
+                UnityEngine.Debug.LogError($"[OVRT] Could not initialize OpenVR tracking: {initErrorString}");
                 return;
             }
 
             _isInitialized = true;
 
             var openVrPathsConfigPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "openvr", "openvrpaths.vrpath");
-           // Debug.Log(openVrPathsConfigPath);
+           // UnityEngine.Debug.Log(openVrPathsConfigPath);
             if (File.Exists(openVrPathsConfigPath))
             {
                 var json = File.ReadAllText(openVrPathsConfigPath);
@@ -316,10 +317,10 @@ namespace OVRT
             }
             else
             {
-                Debug.LogWarning($"[OVRT] Could not find {openVrPathsConfigPath}!");
+                UnityEngine.Debug.LogWarning($"[OVRT] Could not find {openVrPathsConfigPath}!");
             }
 
-            Debug.Log($"[OVRT] Initialized OpenVR tracking.");
+            UnityEngine.Debug.Log($"[OVRT] Initialized OpenVR tracking.");
 
             UpdateSteamVrTrackerBindings();
             loggingManager.InitLogger();
@@ -330,17 +331,17 @@ namespace OVRT
                 case EyeRecordingMode.BothEyes:
                     leftEyeTexture = CollectTextureFromEye(EVREye.Eye_Left);
                     rightEyeTexture = CollectTextureFromEye(EVREye.Eye_Right);
-                    Debug.Log("[OVRT] Collecting textures from both eyes.");
+                    UnityEngine.Debug.Log("[OVRT] Collecting textures from both eyes.");
                     break;
                 case EyeRecordingMode.LeftEyeOnly:
                     leftEyeTexture = CollectTextureFromEye(EVREye.Eye_Left);
                     rightEyeTexture = null;
-                    Debug.Log("[OVRT] Collecting texture from left eye only.");
+                    UnityEngine.Debug.Log("[OVRT] Collecting texture from left eye only.");
                     break;
                 case EyeRecordingMode.RightEyeOnly:
                     leftEyeTexture = null;
                     rightEyeTexture = CollectTextureFromEye(EVREye.Eye_Right);
-                    Debug.Log("[OVRT] Collecting texture from right eye only.");
+                    UnityEngine.Debug.Log("[OVRT] Collecting texture from right eye only.");
                     break;
             }
         }
@@ -382,7 +383,7 @@ namespace OVRT
             var transposedPose = new OVRT_Utils.RigidTransform(_poses[0].mDeviceToAbsoluteTracking);
             XRT_OVR_Grabber.Pose logPose = new XRT_OVR_Grabber.Pose(_poses[0], transposedPose.pos, transposedPose.rot, frameCollected, Time.realtimeSinceStartup);
             actualPoses.Add(logPose);
-            //Debug.Log("An actual potato wrote this");
+            //UnityEngine.Debug.Log("An actual potato wrote this");
             if (loggingManager.isRecording)
             {
                 loggingManager.AddInteractionPoseRecord(new XRT_OVR_Grabber.PoseInteractionLog(actualPoses, new XRT_OVR_Grabber.ControllerInteraction()));
@@ -532,7 +533,7 @@ namespace OVRT
             float startTrackingTime = Time.realtimeSinceStartup;
             float lastReportTime = startTrackingTime;
 
-            Debug.Log($"Starting CombinedUpdateThread with target rate: {rateHz} Hz (interval: {updateRate} seconds)");
+            UnityEngine.Debug.Log($"Starting CombinedUpdateThread with target rate: {rateHz} Hz (interval: {updateRate} seconds)");
 
             while (true)
             {
@@ -555,7 +556,7 @@ namespace OVRT
                     
                     if (framesToSkip > 0)
                     {
-                        Debug.LogWarning($"Performance warning: System is {behind:F3}s behind schedule, skipping {framesToSkip} frames to maintain rate");
+                        UnityEngine.Debug.LogWarning($"Performance warning: System is {behind:F3}s behind schedule, skipping {framesToSkip} frames to maintain rate");
                         nextExecutionTime += framesToSkip * updateRate;
                     }
                     
@@ -605,7 +606,7 @@ namespace OVRT
                     float actualHz = frameCount / elapsedTime;
                     float targetAccuracy = (actualHz / rateHz) * 100f;
                     
-                    Debug.Log($"Update rate: {actualHz:F2} Hz (Target: {rateHz:F2} Hz, Accuracy: {targetAccuracy:F1}%");
+                    UnityEngine.Debug.Log($"Update rate: {actualHz:F2} Hz (Target: {rateHz:F2} Hz, Accuracy: {targetAccuracy:F1}%");
                     
                     // Reset counters
                     frameCount = 0;
@@ -616,7 +617,7 @@ namespace OVRT
                     break;
             }
             
-            Debug.Log("CombinedUpdateThread stopped");
+            UnityEngine.Debug.Log("CombinedUpdateThread stopped");
             lockProcess = false;
             lockPictureProcess = false;
         }
@@ -763,6 +764,7 @@ namespace OVRT
                         {
                             startTime = timeAtFrameCollect;
                             lockTime = true;
+                            loggingManager.TryWritePoseEpisodeAnchor(timeAtFrameCollect);
                         }
                     }
                     else
@@ -1087,7 +1089,7 @@ namespace OVRT
                     Destroy(originalTexture);
                     
                     finalTexture = compressedTexture;
-                    Debug.Log($"Left eye texture compressed from {request.width}x{request.height} to {compressedTextureWidth}x{compressedTextureHeight}");
+                    UnityEngine.Debug.Log($"Left eye texture compressed from {request.width}x{request.height} to {compressedTextureWidth}x{compressedTextureHeight}");
                 }
                 
                 // Encode and save the texture
@@ -1142,7 +1144,7 @@ namespace OVRT
                     Destroy(originalTexture);
                     
                     finalTexture = compressedTexture;
-                    Debug.Log($"Right eye texture compressed from {request.width}x{request.height} to {compressedTextureWidth}x{compressedTextureHeight}");
+                    UnityEngine.Debug.Log($"Right eye texture compressed from {request.width}x{request.height} to {compressedTextureWidth}x{compressedTextureHeight}");
                 }
                 
                 // Encode and save the texture
@@ -1173,13 +1175,13 @@ namespace OVRT
                 }
                 catch (System.Exception e)
                 {
-                    Debug.LogError(e);
+                    UnityEngine.Debug.LogError(e);
                 }
             }
             else
             {
-                Debug.LogError("Something happened while collecting the eye texture!");
-                Debug.LogError(status);
+                UnityEngine.Debug.LogError("Something happened while collecting the eye texture!");
+                UnityEngine.Debug.LogError(status);
             }
             return tex;
         }
@@ -1215,7 +1217,7 @@ namespace OVRT
 
                     if (error != EVRInitError.None)
                     {
-                        Debug.LogError("[OVRT] Could not initialize OpenVR tracking: " + error.ToString());
+                        UnityEngine.Debug.LogError("[OVRT] Could not initialize OpenVR tracking: " + error.ToString());
                         return false;
                     }
 
@@ -1249,7 +1251,7 @@ namespace OVRT
         {
             if (texIn == null)
             {
-                Debug.LogError("[OVRT_TextureProcessor] Input texture is null");
+                UnityEngine.Debug.LogError("[OVRT_TextureProcessor] Input texture is null");
                 return false;
             }
 
@@ -1346,14 +1348,14 @@ namespace OVRT
                 // Log compression info if enabled
                 if (needsResize)
                 {
-                    Debug.Log($"{eyeSide} texture compressed from {texIn.width}x{texIn.height} to {finalWidth}x{finalHeight}");
+                    UnityEngine.Debug.Log($"{eyeSide} texture compressed from {texIn.width}x{texIn.height} to {finalWidth}x{finalHeight}");
                 }
                 
                 return true;
             }
             catch (Exception e)
             {
-                Debug.LogError($"[OVRT_TextureProcessor] Error processing texture: {e.Message}");
+                UnityEngine.Debug.LogError($"[OVRT_TextureProcessor] Error processing texture: {e.Message}");
                 return false;
             }
         }
