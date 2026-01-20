@@ -225,11 +225,6 @@ namespace XRT_OVR_Grabber
             return null;
         }
 
-        private static double Abs(double v)
-        {
-            return v < 0 ? -v : v;
-        }
-
         private static double? TryParseDoubleJsonField(string jsonLine, string fieldName)
         {
             var key = "\"" + fieldName + "\":";
@@ -294,13 +289,8 @@ namespace XRT_OVR_Grabber
             int bitsPerSample = 0;
             long qpcStart = 0;
 
-            long wrapperFirstQpc = 0;
-
             long qpcAnchorTicks = 0;
             double unityAnchorTimeS = 0;
-
-            long tickAnchor100ns = 0;
-            long tickFreq = 0;
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(csvPath)) ?? ".");
 
@@ -310,9 +300,6 @@ namespace XRT_OVR_Grabber
                 qpcAnchorTicks = TryParseLongJsonField(anchorLine, "qpc_ticks") ?? 0;
                 qpcFreq = TryParseLongJsonField(anchorLine, "qpc_freq") ?? 0;
                 unityAnchorTimeS = TryParseDoubleJsonField(anchorLine, "unity_time_s") ?? 0;
-
-                tickAnchor100ns = TryParseLongJsonField(anchorLine, "tick_100ns") ?? 0;
-                tickFreq = TryParseLongJsonField(anchorLine, "tick_freq") ?? 0;
             }
             catch
             {
@@ -325,7 +312,6 @@ namespace XRT_OVR_Grabber
                 string line;
                 bool sawHeader = false;
                 bool sawStart = false;
-                bool sawFirstQpc = false;
 
                 while ((line = sr.ReadLine()) != null)
                 {
@@ -349,16 +335,6 @@ namespace XRT_OVR_Grabber
                         continue;
                     }
 
-                    if (!sawFirstQpc)
-                    {
-                        if (line.IndexOf("\"qpc\"", StringComparison.Ordinal) >= 0)
-                        {
-                            wrapperFirstQpc = TryParseLongJsonField(line, "qpc") ?? 0;
-                            sawFirstQpc = true;
-                        }
-                        continue;
-                    }
-
                     break;
                 }
             }
@@ -371,16 +347,6 @@ namespace XRT_OVR_Grabber
             if (qpcAnchorTicks <= 0)
             {
                 return;
-            }
-
-            bool wrapperUsesTick100ns = false;
-            if (wrapperFirstQpc > 0 && tickAnchor100ns > 0 && tickFreq > 0)
-            {
-                // Heuristic: choose the anchor that is closest in magnitude to the wrapper clock.
-                // If wrapper "qpc" is actually 100ns ticks (TickCount-based / uptime), it will be far from QPC.
-                double dToQpc = Abs((double)wrapperFirstQpc - qpcAnchorTicks);
-                double dToTick = Abs((double)wrapperFirstQpc - tickAnchor100ns);
-                wrapperUsesTick100ns = dToTick < dToQpc;
             }
 
             long bytesPerFrame = (long)channels * (bitsPerSample / 8);
@@ -431,19 +397,8 @@ namespace XRT_OVR_Grabber
                     double bufferDurationS = framesInBuffer / (double)sampleRate;
                     long qpcStartTicks = qpc - (long)Math.Round(bufferDurationS * qpcFreq);
 
-                    double unityEnd;
-                    double unityStart;
-                    if (wrapperUsesTick100ns)
-                    {
-                        // Wrapper "qpc" is actually 100ns ticks at tickFreq.
-                        unityEnd = unityAnchorTimeS + ((qpc - tickAnchor100ns) / (double)tickFreq);
-                        unityStart = unityAnchorTimeS + ((qpcStartTicks - tickAnchor100ns) / (double)tickFreq);
-                    }
-                    else
-                    {
-                        unityEnd = unityAnchorTimeS + ((qpc - qpcAnchorTicks) / (double)qpcFreq);
-                        unityStart = unityAnchorTimeS + ((qpcStartTicks - qpcAnchorTicks) / (double)qpcFreq);
-                    }
+                    double unityEnd = unityAnchorTimeS + ((qpc - qpcAnchorTicks) / (double)qpcFreq);
+                    double unityStart = unityAnchorTimeS + ((qpcStartTicks - qpcAnchorTicks) / (double)qpcFreq);
 
                     csvWriter.Write(bufferIndex.ToString(CultureInfo.InvariantCulture));
                     csvWriter.Write(",");

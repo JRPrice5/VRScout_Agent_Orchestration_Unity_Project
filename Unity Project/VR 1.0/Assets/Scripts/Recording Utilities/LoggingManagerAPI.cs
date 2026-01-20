@@ -558,11 +558,11 @@ namespace XRT_OVR_Grabber
 
             try
             {
-                long qpc = Stopwatch.GetTimestamp();
+                // Use P/Invoke to get the actual system QPC, bypassing Unity/Mono abstraction
+                // which may differ from the external .NET 8 wrapper's Stopwatch.GetTimestamp().
+                long qpc;
+                QueryPerformanceCounter(out qpc);
                 long qpcFreq = Stopwatch.Frequency;
-
-                long tick100ns = Environment.TickCount64 * 10000;
-                const long tickFreq = 10000000;
 
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(FileIO.storageLocPoseEpisodeAnchor)) ?? ".");
 
@@ -574,10 +574,6 @@ namespace XRT_OVR_Grabber
                     writer.Write(qpc.ToString(CultureInfo.InvariantCulture));
                     writer.Write(",\"qpc_freq\":");
                     writer.Write(qpcFreq.ToString(CultureInfo.InvariantCulture));
-                    writer.Write(",\"tick_100ns\":");
-                    writer.Write(tick100ns.ToString(CultureInfo.InvariantCulture));
-                    writer.Write(",\"tick_freq\":");
-                    writer.Write(tickFreq.ToString(CultureInfo.InvariantCulture));
                     writer.WriteLine("}");
                 }
 
@@ -589,6 +585,9 @@ namespace XRT_OVR_Grabber
                 return false;
             }
         }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern bool QueryPerformanceCounter(out long lpPerformanceCount);
 
         /// <summary>  
         ///Recording cylces are cycles from which we can control the recording rate. This can be in Hz or other types of refresh rates.
