@@ -75,6 +75,7 @@ namespace XRT_OVR_Grabber
         public string obsProfileLocation = "";
         public string obsSceneLocation = "";
         public string obsExeLocation = ""; 
+        public string vrAudioWrapperLocation = "";
         public string projectName = "";
         public float recordingFrameInterval = 10;
         public int microphoneDurationSecs = 60;
@@ -100,7 +101,8 @@ namespace XRT_OVR_Grabber
             int _trialCount = 0,
             string _obsProfile = "",
             string _obsScene = "",
-            string _obsExe = "")
+            string _obsExe = "",
+            string _vrAudioWrapper = "")
         {
             xmlConfigFilesLocation = _config;
             projectOutputLocation = _output;
@@ -116,6 +118,7 @@ namespace XRT_OVR_Grabber
             obsProfileLocation = _obsProfile;
             obsSceneLocation = _obsScene;
             obsExeLocation = _obsExe; 
+            vrAudioWrapperLocation = _vrAudioWrapper;
 
     }
 
@@ -134,7 +137,8 @@ namespace XRT_OVR_Grabber
             int _trialCount = 0,
             string _obsProfile = "",
             string _obsScene = "",
-            string _obsExe = "")
+            string _obsExe = "",
+            string _vrAudioWrapper = "")
         {
             xmlConfigFilesLocation = _config;
             projectOutputLocation = _output;
@@ -150,6 +154,7 @@ namespace XRT_OVR_Grabber
             obsProfileLocation = _obsProfile;
             obsSceneLocation = _obsScene;
             obsExeLocation = _obsExe;
+            vrAudioWrapperLocation = _vrAudioWrapper;
         }
     }
 }

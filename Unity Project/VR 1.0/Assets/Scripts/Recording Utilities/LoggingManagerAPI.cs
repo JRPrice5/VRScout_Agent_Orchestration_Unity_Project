@@ -206,6 +206,7 @@ namespace XRT_OVR_Grabber
             xmlQuestionnaireLocation= _inSettings.xmlQuestionnaireLocation;
             OBSProfileLocation      = _inSettings.obsProfileLocation;
             OBSSceneLocation        = _inSettings.obsSceneLocation;
+            vrAudioWrapperExePath   = _inSettings.vrAudioWrapperLocation;
 
             QuestionnaireEvents.ProjectInitialized.Invoke();
         }
@@ -290,7 +291,8 @@ namespace XRT_OVR_Grabber
                 trialNumber,
                 OBSProfileLocation,
                 OBSSceneLocation,
-                OBSExecutableLocation);
+                OBSExecutableLocation,
+                vrAudioWrapperExePath);
         }
 
         /// <summary> Saves the current project settings to an XML file. If no file is specified, it defaults to saving to a file named "PersistentProjectSave.xml" in the "Resources" directory within the application's persistentDataPath' </summary> 
@@ -441,8 +443,12 @@ namespace XRT_OVR_Grabber
                 if (recordVRAudio)
                 {
                     string wrapperPath = vrAudioWrapperExePath;
-                    if (string.IsNullOrWhiteSpace(wrapperPath))
+                    if (string.IsNullOrWhiteSpace(wrapperPath) || !File.Exists(wrapperPath))
                     {
+                        if (!string.IsNullOrWhiteSpace(wrapperPath))
+                        {
+                            UnityEngine.Debug.LogWarning($"Custom VR Audio Wrapper path not found: '{wrapperPath}'. Falling back to StreamingAssets default.");
+                        }
                         wrapperPath = Path.Combine(Application.streamingAssetsPath, "AudioWrapper", "VRScoutAudioWrapper.exe");
                     }
 

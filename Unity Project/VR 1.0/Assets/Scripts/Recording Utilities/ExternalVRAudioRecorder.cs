@@ -27,15 +27,15 @@ namespace XRT_OVR_Grabber
                 return false;
             }
 
-            _stopFilePath = stopFilePath;
-            _timestampsJsonlPath = timestampsJsonlPath;
-            _timestampsCsvPath = timestampsCsvPath;
-            _episodeAnchorPath = episodeAnchorPath;
+            _stopFilePath = stopFilePath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+            _timestampsJsonlPath = timestampsJsonlPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+            _timestampsCsvPath = timestampsCsvPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+            _episodeAnchorPath = episodeAnchorPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
             _episodeUnityTimeS = episodeUnityTimeS;
 
             try
             {
-                var exeFull = Path.GetFullPath(wrapperExePath);
+                var exeFull = Path.GetFullPath(wrapperExePath).Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
                 var workingDir = Path.GetDirectoryName(exeFull);
 
                 if (string.IsNullOrWhiteSpace(workingDir) || !Directory.Exists(workingDir))
@@ -52,9 +52,12 @@ namespace XRT_OVR_Grabber
 
                 TryDeleteStopFile(_stopFilePath);
 
+                // Normalize output path as well
+                string normWavPath = wavPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+
                 var args = new StringBuilder();
-                args.Append("--out \"").Append(wavPath).Append("\" ");
-                args.Append("--ts \"").Append(timestampsJsonlPath).Append("\" ");
+                args.Append("--out \"").Append(normWavPath).Append("\" ");
+                args.Append("--ts \"").Append(_timestampsJsonlPath).Append("\" ");
                 args.Append("--stopfile \"").Append(_stopFilePath).Append("\" ");
                 args.Append("--parent-pid ").Append(Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture));
 
