@@ -357,7 +357,7 @@ namespace XRT_OVR_Grabber
 
             using (var csvWriter = new StreamWriter(csvPath, append: false, encoding: new UTF8Encoding(false)))
             {
-                csvWriter.WriteLine("buffer_index,frame_index_start,frame_index_end,unity_time_start_s,unity_time_end_s,qpc_anchor,qpc_end");
+                csvWriter.WriteLine("buffer_index,frame_index_start,frame_index_end,unity_time_start_s,unity_time_end_s,qpc_anchor,qpc_end,timestamp");
 
                 using var fs = new FileStream(jsonlPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                 using var reader = new StreamReader(fs);
@@ -400,6 +400,9 @@ namespace XRT_OVR_Grabber
                     double unityEnd = unityAnchorTimeS + ((qpc - qpcAnchorTicks) / (double)qpcFreq);
                     double unityStart = unityAnchorTimeS + ((qpcStartTicks - qpcAnchorTicks) / (double)qpcFreq);
 
+                    // To align with Poses CSV (which starts from 0 at the anchor), subtract unityAnchorTimeS
+                    double relativeTimestamp = unityEnd - unityAnchorTimeS;
+
                     csvWriter.Write(bufferIndex.ToString(CultureInfo.InvariantCulture));
                     csvWriter.Write(",");
                     csvWriter.Write(frameStart.ToString(CultureInfo.InvariantCulture));
@@ -413,6 +416,8 @@ namespace XRT_OVR_Grabber
                     csvWriter.Write(qpcAnchorTicks.ToString(CultureInfo.InvariantCulture));
                     csvWriter.Write(",");
                     csvWriter.Write(qpc.ToString(CultureInfo.InvariantCulture));
+                    csvWriter.Write(",");
+                    csvWriter.Write(relativeTimestamp.ToString("R", CultureInfo.InvariantCulture));
                     csvWriter.WriteLine();
 
                     bufferIndex++;
