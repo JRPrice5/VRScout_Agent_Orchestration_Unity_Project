@@ -188,11 +188,13 @@ namespace CLOVR.IPCClient
         [Header("Audio Settings")]
         [SerializeField] private bool enableAudio = false;
         [SerializeField] private string audioPipeName = "VRScoutAudioPipe";
+        [SerializeField] private string audioWrapperExecutable = "VRScoutAudioWrapper.exe";
         private NamedPipeClientStream audioPipeClient;
         private BinaryReader audioPipeReader;
         private BinaryWriter audioPipeWriter;
         private long audioCursor = 0;
         private readonly object audioLock = new object();
+        private AudioWrapperLauncher audioLauncher;
 
         // Socket and connection variables
         private TcpClient client;
@@ -323,6 +325,13 @@ namespace CLOVR.IPCClient
                 UnityEngine.Debug.LogError("[InferencePoseClient] One or more required transforms not assigned!");
             }
 
+            // Start audio wrapper if enabled
+            if (enableAudio)
+            {
+                audioLauncher = new AudioWrapperLauncher(audioWrapperExecutable, audioPipeName);
+                audioLauncher.Start();
+            }
+
             // Start connection in a separate thread
             // Task.Run(() => ConnectToServer());
         }
@@ -398,6 +407,13 @@ namespace CLOVR.IPCClient
             shouldReconnect = false;
             DisconnectFromServer();
             
+            // Stop audio wrapper
+            if (audioLauncher != null)
+            {
+                audioLauncher.Stop();
+                audioLauncher = null;
+            }
+
             // Clean up audio pipe
             lock (audioLock)
             {
