@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using System.IO;
+using System.IO.Pipes;
 using Valve.VR;
 using UnityEngine.Rendering;
 using System.Diagnostics; // For Stopwatch
@@ -184,6 +185,15 @@ namespace CLOVR.IPCClient
         [Header("Communication Timeout Auto-Stop switch")]
         [SerializeField] private bool autoStop = true;
 
+        [Header("Audio Settings")]
+        [SerializeField] private bool enableAudio = false;
+        [SerializeField] private string audioPipeName = "VRScoutAudioPipe";
+        private NamedPipeClientStream audioPipeClient;
+        private BinaryReader audioPipeReader;
+        private BinaryWriter audioPipeWriter;
+        private long audioCursor = 0;
+        private readonly object audioLock = new object();
+
         // Socket and connection variables
         private TcpClient client;
         private NetworkStream stream;
@@ -317,11 +327,86 @@ namespace CLOVR.IPCClient
             // Task.Run(() => ConnectToServer());
         }
 
+        private float[] FetchAudio()
+        {
+            lock (audioLock)
+            {
+                StartTiming("FetchAudio");
+                try
+                {
+                    if (audioPipeClient == null || !audioPipeClient.IsConnected)
+                    {
+                        try
+                        {
+                            if (audioPipeClient != null) audioPipeClient.Dispose();
+                            audioPipeClient = new NamedPipeClientStream(".", audioPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                            audioPipeClient.Connect(5); // Very short timeout (5ms) to avoid blocking
+                            audioPipeReader = new BinaryReader(audioPipeClient);
+                            audioPipeWriter = new BinaryWriter(audioPipeClient);
+                        }
+                        catch
+                        {
+                            // Connection failed (wrapper likely not running)
+                            audioPipeClient = null;
+                            EndTiming("FetchAudio");
+                            return null;
+                        }
+                    }
+
+                    // CMD_GET_SINCE_CURSOR = 2
+                    audioPipeWriter.Write((uint)2);
+                    audioPipeWriter.Write((long)audioCursor);
+                    audioPipeWriter.Flush();
+
+                    uint status = audioPipeReader.ReadUInt32();
+                    if (status != 0)
+                    {
+                        EndTiming("FetchAudio");
+                        return null;
+                    }
+
+                    int sr = audioPipeReader.ReadInt32();
+                    int ch = audioPipeReader.ReadInt32();
+                    long newCursor = audioPipeReader.ReadInt64();
+                    int payloadBytes = audioPipeReader.ReadInt32();
+
+                    byte[] bytes = audioPipeReader.ReadBytes(payloadBytes);
+
+                    audioCursor = newCursor;
+
+                    // Convert bytes to float[]
+                    float[] samples = new float[payloadBytes / 4];
+                    Buffer.BlockCopy(bytes, 0, samples, 0, payloadBytes);
+
+                    EndTiming("FetchAudio");
+                    return samples;
+                }
+                catch (Exception e)
+                {
+                    // UnityEngine.Debug.LogWarning($"Audio fetch error: {e.Message}");
+                    try { audioPipeClient?.Dispose(); } catch { }
+                    audioPipeClient = null;
+                    EndTiming("FetchAudio");
+                    return null;
+                }
+            }
+        }
+
         private void OnDestroy()
         {
             // Clean up resources
             shouldReconnect = false;
             DisconnectFromServer();
+            
+            // Clean up audio pipe
+            lock (audioLock)
+            {
+                if (audioPipeClient != null)
+                {
+                    try { audioPipeClient.Dispose(); } catch { }
+                    audioPipeClient = null;
+                }
+            }
             
             // Shutdown OpenVR if we initialized it
             if (_vrSystem != null)
@@ -712,12 +797,20 @@ namespace CLOVR.IPCClient
             StartTiming("SendStateToServer_Total");
             try
             {   
+                // Fetch audio if enabled (Synchronous)
+                float[] audioSamples = null;
+                if (enableAudio)
+                {
+                    audioSamples = FetchAudio();
+                }
+
                 // Create state data
                 var stateData = new StateData
                 {
                     qpos = GetCurrentQPos(),
                     image = CaptureAndEncodeImage(),
-                    timestep = clientTimestep
+                    timestep = clientTimestep,
+                    audio = audioSamples
                 };
 
                 // Convert to JSON
@@ -754,6 +847,14 @@ namespace CLOVR.IPCClient
         private IEnumerator SendStateToServerAsync()
         {
             StartTiming("SendStateToServerAsync_Total");
+            
+            // Start audio fetch asynchronously if enabled
+            Task<float[]> audioTask = null;
+            if (enableAudio)
+            {
+                audioTask = Task.Run(() => FetchAudio());
+            }
+
             // Get the current qpos and timestep
             float[] qpos = null;
             int currentTimestep = 0;
@@ -796,6 +897,17 @@ namespace CLOVR.IPCClient
                 yield return null;
             }
             
+            // Wait for audio task if it's still running
+            float[] audioSamples = null;
+            if (audioTask != null)
+            {
+                while (!audioTask.IsCompleted)
+                {
+                    yield return null;
+                }
+                audioSamples = audioTask.Result;
+            }
+
             try
             {
                 // Create state data with texture dimensions and format
@@ -807,7 +919,8 @@ namespace CLOVR.IPCClient
                     timestep = currentTimestep,
                     imageWidth = textureWidth,
                     imageHeight = textureHeight,
-                    imageFormat = "jpg", // Now using JPG encoding instead of raw data
+                    imageFormat = "jpg", // Explicitly set format
+                    audio = audioSamples
                 };
 
                 // Convert to JSON
@@ -2232,6 +2345,8 @@ namespace CLOVR.IPCClient
             public int toggle_window_size = -1;  // -1 = not set, 0 = false, 1 = true
             public int toggle_decay_factor = -1;
             public int toggle_update_rate = -1;
+            
+            public float[] audio;
         }
 
         [Serializable]
