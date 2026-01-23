@@ -1478,6 +1478,9 @@ MonoBehaviour:
   gripPressThreshold: 0.5
   gripReleaseThreshold: 0.4
   autoStop: 0
+  enableAudio: 1
+  audioPipeName: VRScoutAudioPipe
+  audioWrapperExecutable: AudioWrapper/VRScoutAudioWrapper.exe
 --- !u!114 &1859578388
 MonoBehaviour:
   m_ObjectHideFlags: 0

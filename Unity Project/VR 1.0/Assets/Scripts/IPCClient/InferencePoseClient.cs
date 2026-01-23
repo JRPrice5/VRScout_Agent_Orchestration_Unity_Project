@@ -336,7 +336,7 @@ namespace CLOVR.IPCClient
             // Task.Run(() => ConnectToServer());
         }
 
-        private float[] FetchAudio()
+        private (float[], int) FetchAudio()
         {
             lock (audioLock)
             {
@@ -358,7 +358,7 @@ namespace CLOVR.IPCClient
                             // Connection failed (wrapper likely not running)
                             audioPipeClient = null;
                             EndTiming("FetchAudio");
-                            return null;
+                            return (null, 0);
                         }
                     }
 
@@ -371,7 +371,7 @@ namespace CLOVR.IPCClient
                     if (status != 0)
                     {
                         EndTiming("FetchAudio");
-                        return null;
+                        return (null, 0);
                     }
 
                     int sr = audioPipeReader.ReadInt32();
@@ -388,7 +388,7 @@ namespace CLOVR.IPCClient
                     Buffer.BlockCopy(bytes, 0, samples, 0, payloadBytes);
 
                     EndTiming("FetchAudio");
-                    return samples;
+                    return (samples, sr);
                 }
                 catch (Exception e)
                 {
@@ -396,7 +396,7 @@ namespace CLOVR.IPCClient
                     try { audioPipeClient?.Dispose(); } catch { }
                     audioPipeClient = null;
                     EndTiming("FetchAudio");
-                    return null;
+                    return (null, 0);
                 }
             }
         }
@@ -815,9 +815,10 @@ namespace CLOVR.IPCClient
             {   
                 // Fetch audio if enabled (Synchronous)
                 float[] audioSamples = null;
+                int audioSR = 0;
                 if (enableAudio)
                 {
-                    audioSamples = FetchAudio();
+                    (audioSamples, audioSR) = FetchAudio();
                 }
 
                 // Create state data
@@ -826,7 +827,8 @@ namespace CLOVR.IPCClient
                     qpos = GetCurrentQPos(),
                     image = CaptureAndEncodeImage(),
                     timestep = clientTimestep,
-                    audio = audioSamples
+                    audio = audioSamples,
+                    audioSampleRate = audioSR
                 };
 
                 // Convert to JSON
@@ -865,7 +867,7 @@ namespace CLOVR.IPCClient
             StartTiming("SendStateToServerAsync_Total");
             
             // Start audio fetch asynchronously if enabled
-            Task<float[]> audioTask = null;
+            Task<(float[], int)> audioTask = null;
             if (enableAudio)
             {
                 audioTask = Task.Run(() => FetchAudio());
@@ -915,13 +917,14 @@ namespace CLOVR.IPCClient
             
             // Wait for audio task if it's still running
             float[] audioSamples = null;
+            int audioSR = 0;
             if (audioTask != null)
             {
                 while (!audioTask.IsCompleted)
                 {
                     yield return null;
                 }
-                audioSamples = audioTask.Result;
+                (audioSamples, audioSR) = audioTask.Result;
             }
 
             try
@@ -936,7 +939,8 @@ namespace CLOVR.IPCClient
                     imageWidth = textureWidth,
                     imageHeight = textureHeight,
                     imageFormat = "jpg", // Explicitly set format
-                    audio = audioSamples
+                    audio = audioSamples,
+                    audioSampleRate = audioSR
                 };
 
                 // Convert to JSON
@@ -2363,6 +2367,7 @@ namespace CLOVR.IPCClient
             public int toggle_update_rate = -1;
             
             public float[] audio;
+            public int audioSampleRate;
         }
 
         [Serializable]
