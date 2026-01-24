@@ -189,6 +189,14 @@ namespace CLOVR.IPCClient
         [SerializeField] private bool enableAudio = false;
         [SerializeField] private string audioPipeName = "VRScoutAudioPipe";
         [SerializeField] private string audioWrapperExecutable = "VRScoutAudioWrapper.exe";
+        
+        // Audio Threading
+        private Thread audioThread;
+        private volatile bool keepAudioThreadAlive = false;
+        private List<float> audioAccumulator = new List<float>();
+        private readonly object audioAccumulatorLock = new object();
+        private int currentAudioSampleRate = 0;
+
         private NamedPipeClientStream audioPipeClient;
         private BinaryReader audioPipeReader;
         private BinaryWriter audioPipeWriter;
@@ -330,6 +338,12 @@ namespace CLOVR.IPCClient
             {
                 audioLauncher = new AudioWrapperLauncher(audioWrapperExecutable, audioPipeName);
                 audioLauncher.Start();
+
+                // Start audio capture thread
+                keepAudioThreadAlive = true;
+                audioThread = new Thread(AudioCaptureLoop);
+                audioThread.IsBackground = true;
+                audioThread.Start();
             }
 
             // Start connection in a separate thread
@@ -338,30 +352,54 @@ namespace CLOVR.IPCClient
 
         private (float[], int) FetchAudio()
         {
-            lock (audioLock)
+            StartTiming("FetchAudio");
+            lock (audioAccumulatorLock)
             {
-                StartTiming("FetchAudio");
+                // Return accumulated audio data
+                // If no data, return null or empty
+                if (audioAccumulator.Count == 0)
+                {
+                    EndTiming("FetchAudio");
+                    return (null, currentAudioSampleRate);
+                }
+
+                float[] samples = audioAccumulator.ToArray();
+                audioAccumulator.Clear();
+                
+                EndTiming("FetchAudio");
+                return (samples, currentAudioSampleRate);
+            }
+        }
+
+        private void AudioCaptureLoop()
+        {
+            // Dedicated thread for audio fetching to prevent main thread blocking
+            while (keepAudioThreadAlive)
+            {
                 try
                 {
+                    // Ensure connection
                     if (audioPipeClient == null || !audioPipeClient.IsConnected)
                     {
                         try
                         {
                             if (audioPipeClient != null) audioPipeClient.Dispose();
                             audioPipeClient = new NamedPipeClientStream(".", audioPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-                            audioPipeClient.Connect(5); // Very short timeout (5ms) to avoid blocking
+                            audioPipeClient.Connect(100); // 100ms timeout
                             audioPipeReader = new BinaryReader(audioPipeClient);
                             audioPipeWriter = new BinaryWriter(audioPipeClient);
+                            // Keep audioCursor as is to resume fetching
                         }
                         catch
                         {
-                            // Connection failed (wrapper likely not running)
+                            // Connection failed, wait a bit before retrying
                             audioPipeClient = null;
-                            EndTiming("FetchAudio");
-                            return (null, 0);
+                            Thread.Sleep(100);
+                            continue;
                         }
                     }
 
+                    // Request data
                     // CMD_GET_SINCE_CURSOR = 2
                     audioPipeWriter.Write((uint)2);
                     audioPipeWriter.Write((long)audioCursor);
@@ -370,8 +408,9 @@ namespace CLOVR.IPCClient
                     uint status = audioPipeReader.ReadUInt32();
                     if (status != 0)
                     {
-                        EndTiming("FetchAudio");
-                        return (null, 0);
+                        // Error or invalid status
+                        Thread.Sleep(5);
+                        continue;
                     }
 
                     int sr = audioPipeReader.ReadInt32();
@@ -379,30 +418,54 @@ namespace CLOVR.IPCClient
                     long newCursor = audioPipeReader.ReadInt64();
                     int payloadBytes = audioPipeReader.ReadInt32();
 
-                    byte[] bytes = audioPipeReader.ReadBytes(payloadBytes);
+                    if (payloadBytes > 0)
+                    {
+                        byte[] bytes = audioPipeReader.ReadBytes(payloadBytes);
+                        
+                        // Update state
+                        audioCursor = newCursor;
 
-                    audioCursor = newCursor;
+                        // Convert bytes to float[]
+                        float[] samples = new float[payloadBytes / 4];
+                        Buffer.BlockCopy(bytes, 0, samples, 0, payloadBytes);
 
-                    // Convert bytes to float[]
-                    float[] samples = new float[payloadBytes / 4];
-                    Buffer.BlockCopy(bytes, 0, samples, 0, payloadBytes);
-
-                    EndTiming("FetchAudio");
-                    return (samples, sr);
+                        lock (audioAccumulatorLock)
+                        {
+                            currentAudioSampleRate = sr;
+                            audioAccumulator.AddRange(samples);
+                            
+                            // Safety cap to prevent memory issues if consumption stops
+                            if (audioAccumulator.Count > 48000 * 5) // ~5 seconds buffer
+                            {
+                                audioAccumulator.RemoveRange(0, audioAccumulator.Count - 48000); // Keep last 1 second
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // No new data, sleep briefly to yield CPU
+                        Thread.Sleep(1);
+                    }
                 }
-                catch (Exception e)
+                catch (Exception)
                 {
-                    // UnityEngine.Debug.LogWarning($"Audio fetch error: {e.Message}");
+                    // Connection error or read error
                     try { audioPipeClient?.Dispose(); } catch { }
                     audioPipeClient = null;
-                    EndTiming("FetchAudio");
-                    return (null, 0);
+                    Thread.Sleep(100);
                 }
             }
         }
 
         private void OnDestroy()
         {
+            // Stop audio thread first
+            keepAudioThreadAlive = false;
+            if (audioThread != null && audioThread.IsAlive)
+            {
+                audioThread.Join(500);
+            }
+
             // Clean up resources
             shouldReconnect = false;
             DisconnectFromServer();
