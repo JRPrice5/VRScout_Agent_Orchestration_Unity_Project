@@ -1,102 +1,123 @@
-## CLOVR: Collecting and Logging OpenVR Data from SteamVR Applications
+## VRScout Agent Orchestration Unity Project
 
-Collecting and Logging OpenVR (CLOVR) is an application for collecting realtime data from VR equipment using OpenVR through the SteamVR runtime component. Pose and interaction data is collect in realtime as a secondary target application is being observed as a primary application. Meanwhile, CLOVR does not interface directly with an application and acts as a OpenVR overlay. Additonally, CLOVR can interface with external screen recording software such as Open Broadcasting Software (OBS) to record the in-VR session. 
+This repository contains a Unity project with a runtime UI and IPC components intended to **orchestrate a VR Testing & Gameplay agent inference loop** (connect/disconnect, apply actions, trigger presets, and send/receive agent-facing events). It also extends the CLOVR Logging to capture synchronized image, poses, and audio in OpenVR applications.
 
-<p align="Center">
-    <img src="https://github.com/xrtlab/clovr/blob/82cca7a8bfd1ed45c9d9eb600b235e18cd80e713/Documentation/Images/SteamVR%20CLOVR%20Picture.PNG"/>
-</p>
+This project is based on the MIT-licensed work by
+Esteban Segarra Martinez (2024).
 
-## Key Features
+https://github.com/xrtlab/clovr
 
-CLOVR can perform the following: 
+This is **one of the three repos** that together make up the VR Agent.
 
-- Record poses and interactions from all connected VR equipment (HMD, lighthouses, controllers, trackers) as supported by SteamVR (This includes current Vive and Oculus systems)
-- Support for different refresh resolutions (Dependent on VR refresh rate)
-- Record image frames from the mirror VR view captured from SteamVR
-- Record video using OBS as a service 
-- Present standarized likert questionnaires and capture answers during recording or without recording
-- Record microphone separately from OBS
-- Record sessions with a timer 
-- Pause recording sessions when headset is not active or on user's head 
-- Sync pose recording with OBS recording
-- Stand-alone process handling library to granularly control the OBS process to ensure exact start and stop of OBS
+You can find the agent policy and inference server code here:
+https://github.com/wrainw/VRScout_Agent_Policy_Stack
 
-## Setup
+And you can find the virtual devices driver code here:
+https://github.com/wrainw/VRScout_openvr_virtualdriver
 
-1.	Install OBS from a trusted source
-    a.	Install this application first to be able to record videos
-2.	Download and unpackage CLOVR in a known location
-3.	Start SteamVR. 
-    a.	If on the Occulus platform, connect your Occulus, connect to Occulus Rift, and start SteamVR
-4.	Start CLOVR, record a test recording to confirm and setup/apply settings to OBS.
-5.	If there is an OBS recoring error, open OBS and confirm the following:
-    a.	Profile set is: CLEVER_OpenVR_OBS_Capture
-    b.	Scene Collection set is: Video-and-Microphone-VR-Capture
-6.	You should be ready to record any application!
+You can also find the WASAPI audio capture wrapper code here:
+https://github.com/wrainw/WASAPI_AudioCaptureWrapper
 
-Please take a look at our installation videos to view a more verbose and step by step explanation on the installation process. 
+## Quick Start (Unity)
 
-## Example Datasets (One-Shot Datasets)
+1. Open the Unity project under:
 
-We have included recordings from different applications to provide a diverse level of data that researchers can immediately use to test their CSV loading. Please look at this repository to locate the datasets at: https://doi.org/10.5281/zenodo.10499190
+   `Unity Project/VR 1.0`
+
+2. Open a scene that contains the orchestration UI and IPC components. Common entry points:
+
+   - `Assets/Scenes/test-scene-5-for-bs-pose-reset.unity` (example scene for orchestration UI and IPC components)
+   - `Assets/Packages/CLOVR_Scene_26_01.unity` (modified scene for synchronised VR gameplay capture)
+
+3. Press Play.
 
 
-## Questionnaires 
+## VR-Agent / Inference Orchestration
 
-By default we in clude 4 premade questionnaires. These are: 
+### Inference client (Unity -> Python)
 
-- Game engagement questionnaire (GEQ)
-- Spatial presence experience scale (SPES)
-- Simulator Sickness Questionnaire (SSQ)
-- Preliminary Embodiment Short Questionnaire (PESQ)
+`Assets/Scripts/IPCClient/InferencePoseClient.cs`
 
-Users are encouraged to develop additional Likert questionnaires using the template format we provide. 
+- Sends state to an inference server and receives actions.
+- Default inference host/port is configured in the Inspector.
+- Includes optional audio capture/streaming integration.
 
-## User Manual
+### Orchestration controls (keyboard + TCP)
 
-The user manual for CLOVR can be downloaded in this repository. It is reccomended to look at the video below for a quick start version. 
+`Assets/Scripts/IPCClient/InferenceClientKeyboardController.cs`
 
-There is also a written user manual found in the /Documentation folder in this repository. 
+This component provides:
 
-## Referencing CLOVR
+- Keyboard shortcuts to control connection and runtime behaviors.
+- A TCP server (default port `12345`) to receive commands from an external agent/controller process.
 
-CLOVR will be published in the future and will have an associated bibtex to reference from. This shall be placed here in the future. 
+#### Default keyboard shortcuts
 
+- **F1**: Start inference connection (`StartConnection`)
+- **F2**: Stop inference connection (`StopConnection`)
+- **F3**: Toggle automatic OpenVR pose updates
+- **F4**: Reset transforms
 
-## License and External Libraries
+### OpenVR device control (Unity -> OpenVR virtual devices)
 
-This project is licensed under the **MIT license**. Some code snippets from other projects may have also been included, however all are open-source projects. 
+`Assets/Scripts/IPCClient/OpenVRDeviceController.cs`
 
-The following are the potential sources of code:
- - Virtual Motion Capture [https://github.com/sh-akira/VirtualMotionCapture]
- - OVRLay [https://github.com/benotter/OVRLay]
- - SavWav [https://gist.github.com/darktable/2317063] 
- - OVRT [https://github.com/biosmanager/unity-openvr-tracking]
- - OpenVR [https://github.com/ValveSoftware/openvr]
- - Unity OpenVR Tracking [https://github.com/ValveSoftware/steamvr_unity_plugin]
- - Native Web Socket [https://github.com/endel/NativeWebSocket]
+This component is the Unity-side bridge to the OpenVR virtual devices driver.
 
-I also include Unity Process Passthrough's code on a separate repository in case I require to update it in the future. 
+- Sends HMD / controller / tracker poses over a named pipe (`VirtualDevicesControlPipe`)
+- Can inject controller inputs (button and analog states)
+- Supports saving initial transforms as presets and resetting devices back to preset transforms (`ResetTransformsToPreset`)
 
-- Unity Process Passthrough [https://github.com/OvercodedStack/Unity-Process-Passthrough]
+### Action Presets (repeatable “macro” actions)
 
- ChatGPT was occasionally used for guessing or locating code API from OpenVR, however all code was written from scratch where it was used. 
+Presets let you capture device transforms + a control event, then replay them.
 
-## Pull Requests and Issues
+- Config file:
 
-Please file your pull requests and issues in their respective channels. As it might be expected that this project might wind down after publication, please submit your requests and concerns as early as possible. Code mantainers are welcomed. 
+  `StreamingAssets/ActionPresets/action_presets.json`
 
-## Contribuitors
+- Usage guide:
 
-The supporting authors for this project have been the following: 
-- **Esteban Segarra Martinez (University of Central Florida)** - Full development of the tool and writeup of the associated publication. 
-- **Ayesha Malik (University of Central Florida)** - Wrote documentation, tested early prototypes, and edited the publication paper
-- **Ryan P. McMahan (University of Central Florida)** - Advised and steered suggestions to improve the tool
+  `Assets/Scripts/IPCClient/README_PresetActions.md`
 
-## Papers that have used CLOVR
+Typical workflow:
 
-This section remains blank and to be updated in the future. 
+- Configure “Next Preset …” fields in the Inspector
+- Press **F6** to record a preset
+- Use a preset key binding (or call `ExecutePreset(...)`) to replay
 
-## Supporting Grants
+### Game Events (Unity -> Agent notifications)
 
-This project was supported by the National Science Foundation through the grant number 2232448 with the name **Capturing and Logging Ecological Virtual Experiences and Reality (CLEVER)**. 
+`Assets/Scripts/IPCClient/GameEventManager.cs`
+
+The game event system monitors runtime status (e.g., connection state) and triggers actions such as:
+
+- Execute a preset
+- Send a TCP message to an agent
+- Log messages
+
+Defaults:
+
+- Config file:
+
+  `StreamingAssets/GameEvents/game_events_config.json`
+
+- Agent notification TCP port:
+
+  `12346`
+
+More details:
+
+`Assets/Scripts/IPCClient/README_GameEventManager.md`
+
+## Notes
+
+- The orchestration pieces are primarily:
+  - `InferencePoseClient`
+  - `InferenceClientKeyboardController`
+  - `GameEventManager`
+  - Preset + GameEvent JSON configs under `StreamingAssets`
+
+- Please refer to the upstream README for CLOVR logging setup instructions:
+
+  https://github.com/xrtlab/clovr
