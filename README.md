@@ -10,7 +10,7 @@ https://github.com/xrtlab/clovr
 This is **one of the three repos** that together make up the VR Agent.
 
 You can find the agent policy and inference server code here:
-https://github.com/wrainw/VRScout_Agent_Policy_Stack
+https://github.com/wrainw/VRScout_Agent
 
 And you can find the virtual devices driver code here:
 https://github.com/wrainw/VRScout_openvr_virtualdriver
