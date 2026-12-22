@@ -19,20 +19,20 @@ namespace CLOVR.IPCClient
         [Header("References")]
         [Tooltip("Reference to the InferencePoseClient component")]
         [SerializeField] private InferencePoseClient inferenceClient;
-        
+
         [Tooltip("Reference to the OpenVRDeviceController component")]
         [SerializeField] private OpenVRDeviceController deviceController;
 
         [Header("Keyboard Controls")]
         [Tooltip("Key to start the connection to the inference server")]
         [SerializeField] private KeyCode startConnectionKey = KeyCode.F1;
-        
+
         [Tooltip("Key to stop the connection to the inference server")]
         [SerializeField] private KeyCode stopConnectionKey = KeyCode.F2;
-        
+
         [Tooltip("Key to toggle automatic pose updates in OpenVRDeviceController")]
         [SerializeField] private KeyCode toggleAutomaticUpdatesKey = KeyCode.F3;
-        
+
         [Tooltip("Key to reset transforms to preset positions and rotations")]
         [SerializeField] private KeyCode resetTransformsKey = KeyCode.F4;
 
@@ -45,48 +45,48 @@ namespace CLOVR.IPCClient
         [Header("Preset Actions")]
         [Tooltip("Enable preset action system")]
         [SerializeField] private bool enablePresetActions = true;
-        
+
         [Tooltip("Key to add a new preset from current transforms and control event")]
         [SerializeField] private KeyCode addPresetKey = KeyCode.F6;
-        
+
         [Tooltip("Key to delete the selected preset")]
         [SerializeField] private KeyCode deletePresetKey = KeyCode.F7;
-        
+
         [Tooltip("Key to reload presets from configuration file")]
         [SerializeField] private KeyCode reloadPresetsKey = KeyCode.F8;
-        
+
         [Header("Preset Creation Settings")]
         [Tooltip("Name for the next preset to be created")]
         [SerializeField] private string nextPresetName = "New Preset";
-        
+
         [Tooltip("Description for the next preset to be created")]
         [SerializeField] private string nextPresetDescription = "";
-        
+
         [Tooltip("Control event type for the next preset")]
         [SerializeField] private PresetControlEvent nextControlEventType = PresetControlEvent.AButtonClick;
-        
+
         [Tooltip("Is left controller for the next preset control event")]
         [SerializeField] private bool nextEventIsLeftController = true;
-        
+
         [Tooltip("Boolean value for the next preset control event (for button presses/touches)")]
         [SerializeField] private bool nextEventBoolValue = true;
-        
+
         [Tooltip("Float value for the next preset control event (for analog values)")]
         [SerializeField] private float nextEventFloatValue = 1.0f;
-        
+
         [Tooltip("Vector2 value for the next preset control event (for joystick position)")]
         [SerializeField] private Vector2 nextEventVector2Value = Vector2.zero;
-        
+
         [Tooltip("Action to execute after applying the control event")]
         [SerializeField] private PresetPostAction nextPostAction = PresetPostAction.None;
-        
+
         [Tooltip("Keyboard binding for the next preset")]
         [SerializeField] private KeyCode nextPresetKeyBinding = KeyCode.None;
-        
+
         [Header("Preset Management")]
         [Tooltip("List of available presets (read-only, managed by configuration file)")]
         [SerializeField] private List<string> availablePresets = new List<string>();
-        
+
         [Tooltip("Index of currently selected preset for deletion")]
         [SerializeField] private int selectedPresetIndex = 0;
 
@@ -96,17 +96,17 @@ namespace CLOVR.IPCClient
         [Header("TCP Server")]
         [Tooltip("Enable TCP server to listen for commands from chat agent")]
         [SerializeField] private bool enableTcpServer = true;
-        
+
         [Tooltip("Port number for TCP server to listen on")]
         [SerializeField] private int tcpServerPort = 12345;
-        
+
         [Tooltip("Maximum number of concurrent TCP connections")]
         [SerializeField] private int maxConnections = 5;
 
         // Preset system variables
         private PresetConfiguration presetConfig;
         private Dictionary<KeyCode, string> keyBindingToPreset = new Dictionary<KeyCode, string>();
-        
+
         // TCP server variables
         private TcpListener tcpListener;
         private Thread tcpListenerThread;
@@ -149,7 +149,7 @@ namespace CLOVR.IPCClient
             LogDebug($"Press {toggleAutomaticUpdatesKey} to toggle automatic updates");
             LogDebug($"Press {resetTransformsKey} to reset transforms to preset positions");
             LogDebug($"Press {resumeTrainingKey} to resume training (A button hold 0.1s on {(resumeOnLeftController ? "LEFT" : "RIGHT")} controller)");
-            
+
             if (enablePresetActions)
             {
                 LogDebug($"Press {addPresetKey} to add new preset from current transforms");
@@ -163,7 +163,7 @@ namespace CLOVR.IPCClient
         {
             // Process incoming TCP messages
             ProcessIncomingTcpMessages();
-            
+
             // Check for start connection key
             if (Input.GetKeyDown(startConnectionKey))
             {
@@ -181,7 +181,7 @@ namespace CLOVR.IPCClient
             {
                 ToggleAutomaticUpdates();
             }
-            
+
             // Check for reset transforms key
             if (Input.GetKeyDown(resetTransformsKey))
             {
@@ -193,7 +193,7 @@ namespace CLOVR.IPCClient
             {
                 ResumeTraining();
             }
-            
+
             // Check for preset system keys
             if (enablePresetActions)
             {
@@ -202,19 +202,19 @@ namespace CLOVR.IPCClient
                 {
                     AddPresetFromCurrentState();
                 }
-                
+
                 // Check for delete preset key
                 if (Input.GetKeyDown(deletePresetKey))
                 {
                     DeleteSelectedPreset();
                 }
-                
+
                 // Check for reload presets key
                 if (Input.GetKeyDown(reloadPresetsKey))
                 {
                     ReloadPresets();
                 }
-                
+
                 // Check for preset key bindings
                 CheckPresetKeyBindings();
             }
@@ -303,9 +303,9 @@ namespace CLOVR.IPCClient
         {
             StopTcpServer();
         }
-        
+
         #region TCP Server
-        
+
         /// <summary>
         /// Start the TCP server to listen for commands from chat agent
         /// </summary>
@@ -318,7 +318,7 @@ namespace CLOVR.IPCClient
                 tcpListenerThread.IsBackground = true;
                 tcpListenerThread.Start();
                 isTcpServerRunning = true;
-                
+
                 LogDebug($"TCP server started on port {tcpServerPort}");
             }
             catch (System.Exception e)
@@ -327,7 +327,7 @@ namespace CLOVR.IPCClient
                 enableTcpServer = false;
             }
         }
-        
+
         /// <summary>
         /// Stop the TCP server
         /// </summary>
@@ -336,17 +336,17 @@ namespace CLOVR.IPCClient
             try
             {
                 isTcpServerRunning = false;
-                
+
                 if (tcpListener != null)
                 {
                     tcpListener.Stop();
                 }
-                
+
                 if (tcpListenerThread != null)
                 {
                     tcpListenerThread.Abort();
                 }
-                
+
                 LogDebug("TCP server stopped");
             }
             catch (System.Exception e)
@@ -354,14 +354,14 @@ namespace CLOVR.IPCClient
                 Debug.LogError($"[InferenceClientKeyboardController] Error stopping TCP server: {e.Message}");
             }
         }
-        
+
         /// <summary>
         /// Listen for TCP clients in a separate thread
         /// </summary>
         private void ListenForTcpClients()
         {
             tcpListener.Start();
-            
+
             while (isTcpServerRunning)
             {
                 try
@@ -380,7 +380,7 @@ namespace CLOVR.IPCClient
                 }
             }
         }
-        
+
         /// <summary>
         /// Handle individual TCP client connections
         /// </summary>
@@ -388,7 +388,7 @@ namespace CLOVR.IPCClient
         {
             TcpClient tcpClient = (TcpClient)client;
             NetworkStream clientStream = null;
-            
+
             try
             {
                 if (!tcpClient.Connected)
@@ -396,15 +396,15 @@ namespace CLOVR.IPCClient
                     Debug.LogWarning("[InferenceClientKeyboardController] TCP client is not connected");
                     return;
                 }
-                
+
                 clientStream = tcpClient.GetStream();
                 byte[] message = new byte[4096];
                 int bytesRead;
-                
+
                 while (tcpClient.Connected && isTcpServerRunning)
                 {
                     bytesRead = 0;
-                    
+
                     try
                     {
                         bytesRead = clientStream.Read(message, 0, 4096);
@@ -419,21 +419,21 @@ namespace CLOVR.IPCClient
                         // Stream was disposed
                         break;
                     }
-                    
+
                     if (bytesRead == 0)
                     {
                         // Client disconnected gracefully
                         break;
                     }
-                    
+
                     string jsonMessage = Encoding.UTF8.GetString(message, 0, bytesRead);
-                    
+
                     // Queue the message for processing on the main thread
                     lock (messageLock)
                     {
                         incomingMessages.Enqueue(jsonMessage);
                     }
-                    
+
                     // Send acknowledgment back to client
                     try
                     {
@@ -465,14 +465,14 @@ namespace CLOVR.IPCClient
                 }
             }
         }
-        
+
         /// <summary>
         /// Process incoming TCP messages on the main thread
         /// </summary>
         private void ProcessIncomingTcpMessages()
         {
             if (!enableTcpServer) return;
-            
+
             lock (messageLock)
             {
                 while (incomingMessages.Count > 0)
@@ -482,7 +482,7 @@ namespace CLOVR.IPCClient
                 }
             }
         }
-        
+
         /// <summary>
         /// Process TCP command messages
         /// </summary>
@@ -491,10 +491,10 @@ namespace CLOVR.IPCClient
             try
             {
                 LogDebug($"Received TCP command: {message}");
-                
+
                 // Parse the message as JSON or simple command
                 message = message.Trim();
-                
+
                 if (message.StartsWith("{") && message.EndsWith("}"))
                 {
                     // JSON format: {"command": "execute_preset", "preset": "preset_name"}
@@ -519,7 +519,7 @@ namespace CLOVR.IPCClient
                 Debug.LogError($"[InferenceClientKeyboardController] Error processing TCP command: {e.Message}");
             }
         }
-        
+
         /// <summary>
         /// Process JSON formatted commands
         /// </summary>
@@ -560,11 +560,11 @@ namespace CLOVR.IPCClient
                 Debug.LogError($"[InferenceClientKeyboardController] Error parsing JSON command: {e.Message}");
             }
         }
-        
+
         #endregion
-        
+
         #region Preset System
-        
+
         /// <summary>
         /// Initialize the preset system by loading configuration and setting up key bindings
         /// </summary>
@@ -583,7 +583,7 @@ namespace CLOVR.IPCClient
                 enablePresetActions = false;
             }
         }
-        
+
         /// <summary>
         /// Refresh the available presets list for the Inspector
         /// </summary>
@@ -598,7 +598,7 @@ namespace CLOVR.IPCClient
                 }
             }
         }
-        
+
         /// <summary>
         /// Setup key bindings dictionary for quick lookup
         /// </summary>
@@ -616,7 +616,7 @@ namespace CLOVR.IPCClient
                 }
             }
         }
-        
+
         /// <summary>
         /// Check for preset key binding inputs
         /// </summary>
@@ -631,7 +631,7 @@ namespace CLOVR.IPCClient
                 }
             }
         }
-        
+
         /// <summary>
         /// Add a new preset from the current transform states and specified control event
         /// </summary>
@@ -645,28 +645,28 @@ namespace CLOVR.IPCClient
                     LogDebug("Cannot add preset: preset name is empty");
                     return;
                 }
-                
+
                 // Check if preset already exists
                 if (PresetConfigManager.PresetExists(nextPresetName))
                 {
                     LogDebug($"Cannot add preset: preset '{nextPresetName}' already exists");
                     return;
                 }
-                
+
                 // Capture current transforms
                 DevicePose hmdPose = new DevicePose();
                 DevicePose leftCtrlPose = new DevicePose();
                 DevicePose rightCtrlPose = new DevicePose();
-                
+
                 if (deviceController.hmdTransform != null)
                     hmdPose = new DevicePose(deviceController.hmdTransform);
-                    
+
                 if (deviceController.leftControllerTransform != null)
                     leftCtrlPose = new DevicePose(deviceController.leftControllerTransform);
-                    
+
                 if (deviceController.rightControllerTransform != null)
                     rightCtrlPose = new DevicePose(deviceController.rightControllerTransform);
-                
+
                 // Create control event data based on type
                 ControlEventData controlEvent;
                 switch (nextControlEventType)
@@ -682,7 +682,7 @@ namespace CLOVR.IPCClient
                         controlEvent = new ControlEventData(nextControlEventType, nextEventIsLeftController, nextEventBoolValue);
                         break;
                 }
-                
+
                 // Create and add the preset
                 ActionPreset newPreset = new ActionPreset(
                     nextPresetName,
@@ -694,12 +694,12 @@ namespace CLOVR.IPCClient
                     nextPostAction
                 );
                 newPreset.description = nextPresetDescription;
-                
+
                 if (PresetConfigManager.AddPreset(newPreset))
                 {
                     LogDebug($"Added new preset: {nextPresetName}");
                     ReloadPresets();
-                    
+
                     // Clear the next preset name for convenience
                     nextPresetName = "New Preset";
                     nextPresetDescription = "";
@@ -714,7 +714,7 @@ namespace CLOVR.IPCClient
                 Debug.LogError($"[InferenceClientKeyboardController] Error adding preset: {e.Message}");
             }
         }
-        
+
         /// <summary>
         /// Delete the currently selected preset
         /// </summary>
@@ -727,20 +727,20 @@ namespace CLOVR.IPCClient
                     LogDebug("No presets available to delete");
                     return;
                 }
-                
+
                 if (selectedPresetIndex < 0 || selectedPresetIndex >= presetConfig.presets.Count)
                 {
                     LogDebug($"Invalid preset index: {selectedPresetIndex}");
                     return;
                 }
-                
+
                 string presetName = presetConfig.presets[selectedPresetIndex].presetName;
-                
+
                 if (PresetConfigManager.RemovePreset(presetName))
                 {
                     LogDebug($"Deleted preset: {presetName}");
                     ReloadPresets();
-                    
+
                     // Adjust selected index if necessary
                     if (selectedPresetIndex >= presetConfig.presets.Count)
                     {
@@ -757,7 +757,7 @@ namespace CLOVR.IPCClient
                 Debug.LogError($"[InferenceClientKeyboardController] Error deleting preset: {e.Message}");
             }
         }
-        
+
         /// <summary>
         /// Reload presets from the configuration file
         /// </summary>
@@ -775,7 +775,7 @@ namespace CLOVR.IPCClient
                 Debug.LogError($"[InferenceClientKeyboardController] Error reloading presets: {e.Message}");
             }
         }
-        
+
         /// <summary>
         /// Execute a preset by name
         /// </summary>
@@ -789,7 +789,7 @@ namespace CLOVR.IPCClient
                     LogDebug($"Preset not found: {presetName}");
                     return;
                 }
-                
+
                 ExecutePreset(preset);
             }
             catch (System.Exception e)
@@ -797,7 +797,7 @@ namespace CLOVR.IPCClient
                 Debug.LogError($"[InferenceClientKeyboardController] Error executing preset by name: {e.Message}");
             }
         }
-        
+
         /// <summary>
         /// Execute a group of presets sequentially with a small interval between each execution.
         /// Preset names should be separated by '+' (e.g., "preset1+preset2+preset3")
@@ -811,25 +811,25 @@ namespace CLOVR.IPCClient
                     LogDebug("Cannot execute preset group: group string is empty");
                     return;
                 }
-                
+
                 // Split the preset names by '+'
                 string[] presetNames = presetGroupString.Split('+');
-                
+
                 if (presetNames.Length == 0)
                 {
                     LogDebug("Cannot execute preset group: no preset names found");
                     return;
                 }
-                
+
                 // Trim whitespace from each preset name
                 for (int i = 0; i < presetNames.Length; i++)
                 {
                     presetNames[i] = presetNames[i].Trim();
                 }
-                
+
                 // Start the coroutine to execute presets sequentially
                 StartCoroutine(ExecutePresetGroupCoroutine(presetNames));
-                
+
                 LogDebug($"Started executing preset group: {presetGroupString} ({presetNames.Length} presets)");
             }
             catch (System.Exception e)
@@ -837,39 +837,39 @@ namespace CLOVR.IPCClient
                 Debug.LogError($"[InferenceClientKeyboardController] Error executing preset group: {e.Message}");
             }
         }
-        
+
         /// <summary>
         /// Coroutine to execute presets sequentially with intervals
         /// </summary>
         private IEnumerator ExecutePresetGroupCoroutine(string[] presetNames)
         {
             const float intervalBetweenPresets = 0.5f; // Small interval between preset executions
-            
+
             for (int i = 0; i < presetNames.Length; i++)
             {
                 string presetName = presetNames[i];
-                
+
                 if (string.IsNullOrEmpty(presetName))
                 {
                     LogDebug($"Skipping empty preset name at index {i}");
                     continue;
                 }
-                
+
                 LogDebug($"Executing preset {i + 1}/{presetNames.Length}: {presetName}");
-                
+
                 // Execute the preset
                 ExecutePreset(presetName);
-                
+
                 // Wait for interval before next preset (except for the last one)
                 if (i < presetNames.Length - 1)
                 {
                     yield return new WaitForSeconds(intervalBetweenPresets);
                 }
             }
-            
+
             LogDebug($"Completed executing preset group ({presetNames.Length} presets)");
         }
-        
+
         /// <summary>
         /// Execute a preset by applying its transforms and control event
         /// </summary>
@@ -886,29 +886,29 @@ namespace CLOVR.IPCClient
                 StopConnection();
 
                 LogDebug($"Executing preset: {preset.presetName}");
-                
+
                 // Apply transforms
                 if (deviceController.hmdTransform != null)
                 {
                     deviceController.hmdTransform.position = preset.hmdPose.position;
                     deviceController.hmdTransform.rotation = Quaternion.Euler(preset.hmdPose.rotation);
                 }
-                
+
                 if (deviceController.leftControllerTransform != null)
                 {
                     deviceController.leftControllerTransform.position = preset.leftControllerPose.position;
                     deviceController.leftControllerTransform.rotation = Quaternion.Euler(preset.leftControllerPose.rotation);
                 }
-                
+
                 if (deviceController.rightControllerTransform != null)
                 {
                     deviceController.rightControllerTransform.position = preset.rightControllerPose.position;
                     deviceController.rightControllerTransform.rotation = Quaternion.Euler(preset.rightControllerPose.rotation);
                 }
-                
+
                 // Apply small delay to ensure transforms are processed before control event
                 StartCoroutine(ExecuteControlEventAfterDelay(preset.controlEvent, preset.postAction, 0.1f));
-                
+
                 LogDebug($"Preset '{preset.presetName}' executed successfully");
             }
             catch (System.Exception e)
@@ -916,7 +916,7 @@ namespace CLOVR.IPCClient
                 Debug.LogError($"[InferenceClientKeyboardController] Error executing preset: {e.Message}");
             }
         }
-        
+
         /// <summary>
         /// Execute preset by index
         /// </summary>
@@ -929,7 +929,7 @@ namespace CLOVR.IPCClient
                     LogDebug($"Invalid preset index: {index}");
                     return;
                 }
-                
+
                 ExecutePreset(presetConfig.presets[index]);
             }
             catch (System.Exception e)
@@ -937,7 +937,7 @@ namespace CLOVR.IPCClient
                 Debug.LogError($"[InferenceClientKeyboardController] Error executing preset by index: {e.Message}");
             }
         }
-        
+
         /// <summary>
         /// Get the number of available presets
         /// </summary>
@@ -945,7 +945,7 @@ namespace CLOVR.IPCClient
         {
             return presetConfig?.presets.Count ?? 0;
         }
-        
+
         /// <summary>
         /// Get all preset names
         /// </summary>
@@ -953,28 +953,28 @@ namespace CLOVR.IPCClient
         {
             return PresetConfigManager.GetPresetNames();
         }
-        
+
         /// <summary>
         /// Execute control event after a specified delay (non-blocking)
         /// </summary>
         private IEnumerator ExecuteControlEventAfterDelay(ControlEventData controlEvent, PresetPostAction postAction, float delay)
         {
             yield return new WaitForSeconds(delay);
-            
+
             // Execute control event if it's not None
             if (controlEvent.eventType != PresetControlEvent.None)
             {
                 ControlEventExecutor.ExecuteControlEvent(deviceController, controlEvent);
                 LogDebug($"Control event {controlEvent.eventType} executed after {delay}s delay");
             }
-            
+
             // Execute post-action if it's not None (with small delay)
             if (postAction != PresetPostAction.None)
             {
                 StartCoroutine(ExecutePostActionAfterDelay(postAction, 0.2f));
             }
         }
-        
+
         /// <summary>
         /// Execute post-action after a specified delay (non-blocking)
         /// </summary>
@@ -983,7 +983,7 @@ namespace CLOVR.IPCClient
             yield return new WaitForSeconds(delay);
             ExecutePostAction(postAction);
         }
-        
+
         /// <summary>
         /// Execute the specified post-action
         /// </summary>
@@ -1011,7 +1011,7 @@ namespace CLOVR.IPCClient
                     break;
             }
         }
-        
+
         #endregion
     }
 }

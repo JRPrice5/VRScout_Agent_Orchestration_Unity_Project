@@ -24,18 +24,18 @@ namespace CLOVR.IPCClient
         // Dynamic window tracking
         private int currentWindowSize = 0;
         private string currentDecayFactor = "0.0000";
-        private float currentInferenceUpdateRate = 0.02f;
-        
+        private float currentInferenceUpdateRate = 0.0166f;
+
         // Dynamic window component toggle states
         private bool enableDynamicWindowSize = true;
         private bool enableDynamicDecayFactor = true;
         private bool enableDynamicUpdateRate = true;
-        
+
         // GUI toggle states (for immediate feedback)
         private bool guiWindowSizeToggle = true;
         private bool guiDecayFactorToggle = true;
         private bool guiUpdateRateToggle = true;
-        
+
         // Performance tracking
         private Dictionary<string, float> timingStats = new Dictionary<string, float>();
         private Dictionary<string, int> timingCounts = new Dictionary<string, int>();
@@ -45,18 +45,18 @@ namespace CLOVR.IPCClient
         [SerializeField] private bool enablePerformanceLogging = true;
         [SerializeField] private float performanceLogInterval = 5.0f;
         private float performanceLogTimer = 0f;
-        
+
         /// <summary>
         /// Start timing a specific operation
         /// </summary>
         private void StartTiming(string operation)
         {
             if (!enablePerformanceLogging) return;
-            
+
             // Create a new stopwatch for this specific operation
             Stopwatch operationStopwatch = new Stopwatch();
             operationStopwatch.Start();
-            
+
             // Use thread-safe dictionary access
             lock (activeTimers)
             {
@@ -65,16 +65,16 @@ namespace CLOVR.IPCClient
                 activeTimers[operation] = operationStopwatch;
             }
         }
-        
+
         /// <summary>
         /// End timing for an operation and record the result
         /// </summary>
         private void EndTiming(string operation)
         {
             if (!enablePerformanceLogging) return;
-            
+
             Stopwatch operationStopwatch = null;
-            
+
             // Use thread-safe dictionary access
             lock (activeTimers)
             {
@@ -90,11 +90,11 @@ namespace CLOVR.IPCClient
                     return;
                 }
             }
-            
+
             // Stop the stopwatch and record the time
             operationStopwatch.Stop();
             float elapsedMs = operationStopwatch.ElapsedMilliseconds;
-            
+
             lock (timingStats)
             {
                 if (!timingStats.ContainsKey(operation))
@@ -109,25 +109,25 @@ namespace CLOVR.IPCClient
                     timingCounts[operation]++;
                 }
             }
-            
+
             // Log individual timing for immediate feedback
             UnityEngine.Debug.Log($"[PERF] {operation}: {elapsedMs:F2}ms");
         }
-        
+
         /// <summary>
         /// Log all performance statistics
         /// </summary>
         private void LogPerformanceStats()
         {
             if (!enablePerformanceLogging || timingStats.Count == 0) return;
-            
+
             StringBuilder sb = new StringBuilder("\n===== PERFORMANCE STATISTICS =====\n");
             foreach (var kvp in timingStats)
             {
                 sb.AppendLine($"{kvp.Key}: {kvp.Value:F2}ms (avg of {timingCounts[kvp.Key]} samples)");
             }
             sb.AppendLine("================================");
-            
+
             UnityEngine.Debug.Log(sb.ToString());
         }
 
@@ -158,12 +158,13 @@ namespace CLOVR.IPCClient
 
         [Header("Update Frequency Settings")]
         // Auto update rate control
-        [SerializeField] private bool useAutoUpdateRate = true;
-        [SerializeField] [Tooltip("How frequently to send state and apply actions (in seconds)")]
-        private float updateInterval = 0.033f; // Default for ~30Hz
+        [SerializeField] private bool useAutoUpdateRate = false;
+        [SerializeField]
+        [Tooltip("How frequently to send state and apply actions (in seconds)")]
+        private float updateInterval = 0.0333f; // Default for ~30Hz
         private float updateTimer = 0f;
-        private int updatesSinceLastAction = 0; // Counter for updates without action
-        [SerializeField] [Tooltip("Number of updates to wait before retrying state send")]
+        [SerializeField]
+        [Tooltip("Number of updates to wait before retrying state send")]
         private int maxUpdatesBetweenSends = 3; // Retry sending state after this many updates
 
         [Header("OpenVR Device Controller")]
@@ -189,7 +190,7 @@ namespace CLOVR.IPCClient
         [SerializeField] private bool enableAudio = false;
         [SerializeField] private string audioPipeName = "VRScoutAudioPipe";
         [SerializeField] private string audioWrapperExecutable = "VRScoutAudioWrapper.exe";
-        
+
         // Audio Threading
         private Thread audioThread;
         private volatile bool keepAudioThreadAlive = false;
@@ -229,11 +230,11 @@ namespace CLOVR.IPCClient
         private int latestTimestepInQueue = int.MinValue;
 
         // Status properties
-        public bool IsConnected 
-        { 
-            get { return isConnected; } 
-            set 
-            { 
+        public bool IsConnected
+        {
+            get { return isConnected; }
+            set
+            {
                 shouldReconnect = value;
                 isConnected = value;
                 actionReceived = false;
@@ -241,12 +242,12 @@ namespace CLOVR.IPCClient
         }
         public int CurrentTimestep => clientTimestep;
         public int QueuedActions => actionQueue.Count;
-        
+
         // Additional properties for GameEventManager monitoring
         public int CurrentWindowSize => currentWindowSize;
         public string CurrentDecayFactor => currentDecayFactor;
         public float CurrentInferenceUpdateRate => currentInferenceUpdateRate;
-        
+
         // Controller input values (stored from received actions)
         private float leftIndexTrigger = 0f;
         private float rightIndexTrigger = 0f;
@@ -256,13 +257,13 @@ namespace CLOVR.IPCClient
         private float leftThumbstickY = 0f;
         private float rightThumbstickX = 0f;
         private float rightThumbstickY = 0f;
-        
+
         // Previous controller input states (for trigger and grip)
         private bool prevLeftTriggerState = false;
         private bool prevRightTriggerState = false;
         private bool prevLeftGripState = false;
         private bool prevRightGripState = false;
-        
+
         // Latest HMD and controller positions and rotations (stored from received actions)
         private Vector3 latestHmdPosition = Vector3.zero;
         private Quaternion latestHmdRotation = Quaternion.identity;
@@ -274,7 +275,7 @@ namespace CLOVR.IPCClient
         private readonly Quaternion[] latestTrackerRotations = new Quaternion[3] { Quaternion.identity, Quaternion.identity, Quaternion.identity };
         private readonly bool[] latestTrackerPoseValid = new bool[3] { false, false, false };
         private bool useLatestPoseValues = false;
-        
+
         // Enhanced texture pooling for better performance
         private Dictionary<string, RenderTexture> renderTexturePool = new Dictionary<string, RenderTexture>();
         private Dictionary<string, Texture2D> texture2DPool = new Dictionary<string, Texture2D>();
@@ -283,7 +284,7 @@ namespace CLOVR.IPCClient
         private int lastTextureHeight;
         private int lastOutputWidth;
         private int lastOutputHeight;
-        
+
         // Maximum number of textures to keep in each pool
         private const int MAX_POOL_SIZE = 3;
 
@@ -305,7 +306,7 @@ namespace CLOVR.IPCClient
             // Initialize OpenVR with appropriate application type
             EVRInitError initError = EVRInitError.None;
             _vrSystem = OpenVR.Init(ref initError, EVRApplicationType.VRApplication_Other);
-            
+
             if (initError != EVRInitError.None)
             {
                 string errorMsg = OpenVR.GetStringForHmdError(initError);
@@ -333,21 +334,8 @@ namespace CLOVR.IPCClient
                 UnityEngine.Debug.LogError("[InferencePoseClient] One or more required transforms not assigned!");
             }
 
-            // Start audio wrapper if enabled
-            if (enableAudio)
-            {
-                audioLauncher = new AudioWrapperLauncher(audioWrapperExecutable, audioPipeName);
-                audioLauncher.Start();
-
-                // Start audio capture thread
-                keepAudioThreadAlive = true;
-                audioThread = new Thread(AudioCaptureLoop);
-                audioThread.IsBackground = true;
-                audioThread.Start();
-            }
-
             // Start connection in a separate thread
-            // Task.Run(() => ConnectToServer());
+            Task.Run(() => ConnectToServer());
         }
 
         private (float[], int) FetchAudio()
@@ -365,7 +353,7 @@ namespace CLOVR.IPCClient
 
                 float[] samples = audioAccumulator.ToArray();
                 audioAccumulator.Clear();
-                
+
                 EndTiming("FetchAudio");
                 return (samples, currentAudioSampleRate);
             }
@@ -421,7 +409,7 @@ namespace CLOVR.IPCClient
                     if (payloadBytes > 0)
                     {
                         byte[] bytes = audioPipeReader.ReadBytes(payloadBytes);
-                        
+
                         // Update state
                         audioCursor = newCursor;
 
@@ -433,7 +421,7 @@ namespace CLOVR.IPCClient
                         {
                             currentAudioSampleRate = sr;
                             audioAccumulator.AddRange(samples);
-                            
+
                             // Safety cap to prevent memory issues if consumption stops
                             if (audioAccumulator.Count > 48000 * 5) // ~5 seconds buffer
                             {
@@ -469,7 +457,7 @@ namespace CLOVR.IPCClient
             // Clean up resources
             shouldReconnect = false;
             DisconnectFromServer();
-            
+
             // Stop audio wrapper
             if (audioLauncher != null)
             {
@@ -486,7 +474,7 @@ namespace CLOVR.IPCClient
                     audioPipeClient = null;
                 }
             }
-            
+
             // Shutdown OpenVR if we initialized it
             if (_vrSystem != null)
             {
@@ -494,7 +482,7 @@ namespace CLOVR.IPCClient
                 OpenVR.Shutdown();
                 _vrSystem = null;
             }
-            
+
             // Clean up texture pool resources
             CleanupTexturePool();
         }
@@ -517,7 +505,7 @@ namespace CLOVR.IPCClient
                 }
                 renderTexturePool.Clear();
             }
-            
+
             // Clean up all Texture2Ds in the pool
             if (texture2DPool != null)
             {
@@ -530,7 +518,7 @@ namespace CLOVR.IPCClient
                 }
                 texture2DPool.Clear();
             }
-            
+
             // Clean up all ComputeBuffers in the pool
             if (computeBufferPool != null)
             {
@@ -548,94 +536,63 @@ namespace CLOVR.IPCClient
         private void Update()
         {
             StartTiming("Update_Total");
-            // Update timer
-            updateTimer += Time.deltaTime;
-            
-            // Check if it's time to update based on the target frame rate
-            if (updateTimer >= updateInterval)
+            bool actionApplied = false;
+            lock (lockObject)
             {
-                // Reset timer
-                updateTimer = 0f;
-                
-                bool actionApplied = false;
-                lock (lockObject)
+                // Apply the latest available action (highest timestep) using tracked max
+                if (actionQueue.Count > 0 && latestTimestepInQueue != int.MinValue)
                 {
-                    // Apply the latest available action (highest timestep) using tracked max
-                    if (actionQueue.Count > 0 && latestTimestepInQueue != int.MinValue)
-                    {
-                        int latestTimestep = latestTimestepInQueue;
+                    int latestTimestep = latestTimestepInQueue;
 
-                        ApplyAction(actionQueue[latestTimestep]);
-                        UnityEngine.Debug.Log($"Applied latest action for timestep {latestTimestep}");
+                    ApplyAction(actionQueue[latestTimestep]);
+                    UnityEngine.Debug.Log($"Applied latest action for timestep {latestTimestep}");
 
-                        // Drop all queued (older) actions as they are now stale
-                        actionQueue.Clear();
-                        latestTimestepInQueue = int.MinValue;
+                    // Drop all queued (older) actions as they are now stale
+                    actionQueue.Clear();
+                    latestTimestepInQueue = int.MinValue;
 
-                        // Advance client timestep to one past the applied action
-                        clientTimestep = latestTimestep + 1;
-                        // Flag that we applied an action this update
-                        actionApplied = true;
-                        actionReceived = true;
-                    }
+                    // Advance client timestep to one past the applied action
+                    clientTimestep = latestTimestep + 1;
+                    // Flag that we applied an action this update
+                    actionApplied = true;
+                    actionReceived = true;
                 }
+            }
 
-                if (isConnected)
+            if (isConnected)
+            {
+                // If autoStop is enabled, set isConnected to false to stop sending state
+                if (autoStop && actionReceived)
                 {
-                    // Send state to server when:
-                    // 1. An action was just applied, OR
-                    // 2. We've gone maxUpdatesBetweenSends updates without applying an action
-                    if (actionApplied)
-                    {
-                        // Reset counter when action is applied
-                        updatesSinceLastAction = 0;
-                        
-                        // Use either synchronous or asynchronous processing based on settings
-                        if (useAsyncProcessing)
-                        {
-                            StartCoroutine(SendStateToServerAsync());
-                        }
-                        else
-                        {
-                            SendStateToServer();
-                        }
-                    }
-                    else
-                    {
-                        // Increment counter when no action is applied
-                        updatesSinceLastAction++;
-                        
-                        // After maxUpdatesBetweenSends updates without an action, retry sending state
-                        if (updatesSinceLastAction >= maxUpdatesBetweenSends)
-                        {
-                            // If autoStop is enabled, set isConnected to false to stop sending state
-                            if (autoStop && actionReceived)
-                            {
-                                shouldReconnect = false;
-                                isConnected = false;
-                                actionReceived = false;
-                            }
-
-                            // Use either synchronous or asynchronous processing based on settings
-                            if (useAsyncProcessing)
-                            {
-                                StartCoroutine(SendStateToServerAsync());
-                            }
-                            else
-                            {
-                                SendStateToServer();
-                            }
-                            UnityEngine.Debug.Log($"IsConnected: {isConnected}");
-                            UnityEngine.Debug.Log($"Retry sending state after {maxUpdatesBetweenSends} updates without action");
-                            updatesSinceLastAction = 0; // Reset counter after retry
-                        }
-                    }
+                    shouldReconnect = false;
+                    isConnected = false;
+                    actionReceived = false;
+                }
+                // Use either synchronous or asynchronous processing based on settings
+                if (useAsyncProcessing)
+                {
+                    StartCoroutine(SendStateToServerAsync());
+                }
+                else
+                {
+                    SendStateToServer();
                 }
             }
             EndTiming("Update_Total");
         }
 
+        // 1 while a ConnectToServer loop is running; several error paths start one,
+        // and parallel loops used to disconnect each other's fresh connections.
+        private int connectLoopActive = 0;
+
         private void ConnectToServer()
+        {
+            if (Interlocked.Exchange(ref connectLoopActive, 1) == 1) return;
+            try { ConnectLoop(); }
+            finally { Interlocked.Exchange(ref connectLoopActive, 0); }
+        }
+
+        private void ConnectLoop()
         {
             StartTiming("ConnectToServer_Total");
             while (shouldReconnect)
@@ -647,14 +604,17 @@ namespace CLOVR.IPCClient
                     UnityEngine.Debug.Log($"Connecting to inference server at {serverIP}:{serverPort}...");
                     client = new TcpClient();
                     client.Connect(serverIP, serverPort);
-                    
+                    // A hung agent stops reading; without this, the next state
+                    // send blocks Unity's main thread forever (editor freezes).
+                    client.SendTimeout = 2000;
+
                     lock (lockObject)
                     {
                         stream = client.GetStream();
                         isConnected = true;
                         actionReceived = false;
                     }
-                    
+
                     UnityEngine.Debug.Log("Connected to inference server!");
 
                     // Start receiving data
@@ -682,7 +642,7 @@ namespace CLOVR.IPCClient
             {
                 isConnected = false;
             }
-            
+
             // Stop and clean up receive thread
             if (receiveThread != null && receiveThread.IsAlive)
             {
@@ -696,7 +656,7 @@ namespace CLOVR.IPCClient
                 }
                 receiveThread = null;
             }
-            
+
             // Close network stream
             if (stream != null)
             {
@@ -710,7 +670,7 @@ namespace CLOVR.IPCClient
                 }
                 stream = null;
             }
-            
+
             // Close client
             if (client != null)
             {
@@ -724,7 +684,7 @@ namespace CLOVR.IPCClient
                 }
                 client = null;
             }
-            
+
             UnityEngine.Debug.Log("Disconnected from server");
             EndTiming("DisconnectFromServer_Total");
         }
@@ -734,7 +694,7 @@ namespace CLOVR.IPCClient
             StartTiming("ReceiveData_Total");
             byte[] buffer = new byte[4096];
             StringBuilder messageBuilder = new StringBuilder();
-            
+
             while (isConnected)
             {
                 try
@@ -746,7 +706,7 @@ namespace CLOVR.IPCClient
                             break;
                         }
                     }
-                    
+
                     int bytesRead = stream.Read(buffer, 0, buffer.Length);
                     if (bytesRead == 0)
                     {
@@ -754,11 +714,11 @@ namespace CLOVR.IPCClient
                         UnityEngine.Debug.Log("Server closed connection");
                         break;
                     }
-                    
+
                     // Convert bytes to string
                     string data = Encoding.UTF8.GetString(buffer, 0, bytesRead);
                     messageBuilder.Append(data);
-                    
+
                     // Process complete messages
                     ProcessBuffer(messageBuilder);
                 }
@@ -768,13 +728,13 @@ namespace CLOVR.IPCClient
                     break;
                 }
             }
-            
+
             // Connection lost, attempt to reconnect
             lock (lockObject)
             {
                 isConnected = false;
             }
-            
+
             if (shouldReconnect)
             {
                 UnityEngine.Debug.Log("Connection lost. Attempting to reconnect...");
@@ -787,17 +747,17 @@ namespace CLOVR.IPCClient
         {
             string bufferStr = buffer.ToString();
             int endIndex;
-            
+
             // Process all complete messages in the buffer
             while ((endIndex = bufferStr.IndexOf("END_OF_MESSAGE")) != -1)
             {
                 // Extract the complete message
                 string message = bufferStr.Substring(0, endIndex);
-                
+
                 // Remove the processed message from the buffer
                 buffer.Remove(0, endIndex + "END_OF_MESSAGE".Length);
                 bufferStr = buffer.ToString();
-                
+
                 // Process the message
                 ProcessMessage(message);
             }
@@ -810,23 +770,23 @@ namespace CLOVR.IPCClient
             {
                 // Parse the JSON message
                 ActionData actionData = JsonUtility.FromJson<ActionData>(message);
-                
+
                 if (actionData != null && actionData.action != null)
                 {
                     // Update window size and decay factor tracking
                     currentWindowSize = actionData.window_size;
                     currentDecayFactor = actionData.decay_factor ?? "0.0000";
-                    
+
                     // Update toggle states from server
                     enableDynamicWindowSize = actionData.enable_dynamic_window_size;
                     enableDynamicDecayFactor = actionData.enable_dynamic_decay_factor;
                     enableDynamicUpdateRate = actionData.enable_dynamic_update_rate;
-                    
+
                     // Sync GUI toggles with server state
                     guiWindowSizeToggle = enableDynamicWindowSize;
                     guiDecayFactorToggle = enableDynamicDecayFactor;
                     guiUpdateRateToggle = enableDynamicUpdateRate;
-                    
+
                     // Update inference update rate and apply if auto-adjustment is enabled
                     if (float.TryParse(actionData.stepped_inference_update_rate ?? "0.02", out float newUpdateRate))
                     {
@@ -836,7 +796,7 @@ namespace CLOVR.IPCClient
                             updateInterval = currentInferenceUpdateRate;
                         }
                     }
-                    
+
                     lock (lockObject)
                     {
                         // Add the action to the queue with its timestep
@@ -847,7 +807,7 @@ namespace CLOVR.IPCClient
                         {
                             latestTimestepInQueue = actionData.timestep;
                         }
-                        
+
                         // Limit queue size by removing oldest entries if needed
                         if (actionQueue.Count > maxQueueSize)
                         {
@@ -875,31 +835,20 @@ namespace CLOVR.IPCClient
         {
             StartTiming("SendStateToServer_Total");
             try
-            {   
-                // Fetch audio if enabled (Synchronous)
-                float[] audioSamples = null;
-                int audioSR = 0;
-                if (enableAudio)
-                {
-                    (audioSamples, audioSR) = FetchAudio();
-                }
-
+            {
                 // Create state data
                 var stateData = new StateData
                 {
                     qpos = GetCurrentQPos(),
-                    image = CaptureAndEncodeImage(),
                     timestep = clientTimestep,
-                    audio = audioSamples,
-                    audioSampleRate = audioSR
                 };
 
                 // Convert to JSON
                 string jsonData = JsonUtility.ToJson(stateData);
-                
+
                 // Send data to server
                 byte[] data = Encoding.UTF8.GetBytes(jsonData + "END_OF_MESSAGE");
-                
+
                 lock (lockObject)
                 {
                     if (isConnected && stream != null)
@@ -915,7 +864,7 @@ namespace CLOVR.IPCClient
                 {
                     isConnected = false;
                 }
-                
+
                 // Attempt to reconnect
                 if (shouldReconnect)
                 {
@@ -928,24 +877,16 @@ namespace CLOVR.IPCClient
         private IEnumerator SendStateToServerAsync()
         {
             StartTiming("SendStateToServerAsync_Total");
-            
-            // Start audio fetch asynchronously if enabled
-            Task<(float[], int)> audioTask = null;
-            if (enableAudio)
-            {
-                audioTask = Task.Run(() => FetchAudio());
-            }
-
             // Get the current qpos and timestep
             float[] qpos = null;
             int currentTimestep = 0;
-            
+
             try
-            {   
+            {
                 StartTiming("GetCurrentQPos");
                 qpos = GetCurrentQPos();
                 EndTiming("GetCurrentQPos");
-                
+
                 lock (lockObject)
                 {
                     currentTimestep = clientTimestep;
@@ -957,38 +898,6 @@ namespace CLOVR.IPCClient
                 HandleConnectionError();
                 yield break;
             }
-            
-            // Capture and encode the image asynchronously
-            string base64Image = "";
-            bool imageProcessingComplete = false;
-            int textureWidth = imageWidth > 0 ? imageWidth : 224; // Default width if not set
-            int textureHeight = imageHeight > 0 ? imageHeight : 224; // Default height if not set
-            
-            // Start the asynchronous image capture and processing
-            StartTiming("CaptureAndEncodeImageAsync");
-            yield return StartCoroutine(CaptureAndEncodeImageAsync((result) => {
-                base64Image = result;
-                imageProcessingComplete = true;
-                EndTiming("CaptureAndEncodeImageAsync");
-            }));
-            
-            // Wait for the image processing to complete
-            while (!imageProcessingComplete)
-            {
-                yield return null;
-            }
-            
-            // Wait for audio task if it's still running
-            float[] audioSamples = null;
-            int audioSR = 0;
-            if (audioTask != null)
-            {
-                while (!audioTask.IsCompleted)
-                {
-                    yield return null;
-                }
-                (audioSamples, audioSR) = audioTask.Result;
-            }
 
             try
             {
@@ -997,21 +906,15 @@ namespace CLOVR.IPCClient
                 var stateData = new StateData
                 {
                     qpos = qpos,
-                    image = base64Image,
                     timestep = currentTimestep,
-                    imageWidth = textureWidth,
-                    imageHeight = textureHeight,
-                    imageFormat = "jpg", // Explicitly set format
-                    audio = audioSamples,
-                    audioSampleRate = audioSR
                 };
 
                 // Convert to JSON
                 string jsonData = JsonUtility.ToJson(stateData);
-                
+
                 // Send data to server
                 byte[] data = Encoding.UTF8.GetBytes(jsonData + "END_OF_MESSAGE");
-                
+
                 lock (lockObject)
                 {
                     if (isConnected && stream != null)
@@ -1038,7 +941,7 @@ namespace CLOVR.IPCClient
             {
                 isConnected = false;
             }
-            
+
             // Attempt to reconnect
             if (shouldReconnect)
             {
@@ -1052,38 +955,38 @@ namespace CLOVR.IPCClient
             // Create array to hold all state variables
             // This should match the format used during training
             List<float> qpos = new List<float>();
-            
+
             if (useLatestPoseValues)
             {
                 // Use the latest action values directly instead of getting from transform objects
-                
+
                 // Add head position
                 qpos.Add(latestHmdPosition.x);
                 qpos.Add(latestHmdPosition.y);
                 qpos.Add(latestHmdPosition.z);
-                
+
                 // Add head rotation (quaternion)
                 qpos.Add(latestHmdRotation.x);
                 qpos.Add(latestHmdRotation.y);
                 qpos.Add(latestHmdRotation.z);
                 qpos.Add(latestHmdRotation.w);
-                
+
                 // Add left controller position
                 qpos.Add(latestLeftControllerPosition.x);
                 qpos.Add(latestLeftControllerPosition.y);
                 qpos.Add(latestLeftControllerPosition.z);
-                
+
                 // Add left controller rotation (quaternion)
                 qpos.Add(latestLeftControllerRotation.x);
                 qpos.Add(latestLeftControllerRotation.y);
                 qpos.Add(latestLeftControllerRotation.z);
                 qpos.Add(latestLeftControllerRotation.w);
-                
+
                 // Add right controller position
                 qpos.Add(latestRightControllerPosition.x);
                 qpos.Add(latestRightControllerPosition.y);
                 qpos.Add(latestRightControllerPosition.z);
-                
+
                 // Add right controller rotation (quaternion)
                 qpos.Add(latestRightControllerRotation.x);
                 qpos.Add(latestRightControllerRotation.y);
@@ -1093,91 +996,40 @@ namespace CLOVR.IPCClient
             else
             {
                 // Fall back to transform objects if no action has been received yet
-                
+
                 // Add head position
                 qpos.Add(headTransform.position.x);
                 qpos.Add(headTransform.position.y);
                 qpos.Add(headTransform.position.z);
-                
+
                 // Add head rotation (quaternion)
                 qpos.Add(headTransform.rotation.x);
                 qpos.Add(headTransform.rotation.y);
                 qpos.Add(headTransform.rotation.z);
                 qpos.Add(headTransform.rotation.w);
-                
+
                 // Add left controller position
                 qpos.Add(leftControllerTransform.position.x);
                 qpos.Add(leftControllerTransform.position.y);
                 qpos.Add(leftControllerTransform.position.z);
-                
+
                 // Add left controller rotation (quaternion)
                 qpos.Add(leftControllerTransform.rotation.x);
                 qpos.Add(leftControllerTransform.rotation.y);
                 qpos.Add(leftControllerTransform.rotation.z);
                 qpos.Add(leftControllerTransform.rotation.w);
-                
+
                 // Add right controller position
                 qpos.Add(rightControllerTransform.position.x);
                 qpos.Add(rightControllerTransform.position.y);
                 qpos.Add(rightControllerTransform.position.z);
-                
+
                 // Add right controller rotation (quaternion)
                 qpos.Add(rightControllerTransform.rotation.x);
                 qpos.Add(rightControllerTransform.rotation.y);
                 qpos.Add(rightControllerTransform.rotation.z);
                 qpos.Add(rightControllerTransform.rotation.w);
             }
-            
-            // Add XR Origin position - defaulting to 0f as we don't have Origin data
-            qpos.Add(0f);
-            qpos.Add(0f);
-            qpos.Add(0f);
-            
-            // Use stored controller input values from previously received actions
-            
-            // Add trigger values
-            qpos.Add(leftIndexTrigger);
-            qpos.Add(rightIndexTrigger);
-            qpos.Add(leftHandTrigger);
-            qpos.Add(rightHandTrigger);
-            
-            // Add thumbstick values
-            qpos.Add(leftThumbstickX);
-            qpos.Add(leftThumbstickY);
-            qpos.Add(rightThumbstickX);
-            qpos.Add(rightThumbstickY);
-            
-            // Append generic tracker poses if trackers are configured.
-            // Each tracker: 3 position + 4 rotation = 7 floats. Total for 3 trackers = 21 floats.
-            // Backward compatible: only append if tracker transforms exist in the OpenVRDeviceController.
-            if (deviceController != null && deviceController.trackerTransforms != null && deviceController.trackerTransforms.Count > 0)
-            {
-                for (int i = 0; i < 3; i++)
-                {
-                    Vector3 pos = Vector3.zero;
-                    Quaternion rot = Quaternion.identity;
-	
-                    if (useLatestPoseValues && latestTrackerPoseValid[i])
-                    {
-                        pos = latestTrackerPositions[i];
-                        rot = latestTrackerRotations[i];
-                    }
-                    else if (i < deviceController.trackerTransforms.Count && deviceController.trackerTransforms[i] != null)
-                    {
-                        pos = deviceController.trackerTransforms[i].position;
-                        rot = deviceController.trackerTransforms[i].rotation;
-                    }
-	
-                    qpos.Add(pos.x);
-                    qpos.Add(pos.y);
-                    qpos.Add(pos.z);
-                    qpos.Add(rot.x);
-                    qpos.Add(rot.y);
-                    qpos.Add(rot.z);
-                    qpos.Add(rot.w);
-                }
-            }
-            
             EndTiming("GetCurrentQPos");
             return qpos.ToArray();
         }
@@ -1199,14 +1051,14 @@ namespace CLOVR.IPCClient
             {
                 // Get the left eye texture directly from OpenVR
                 Texture2D eyeTexture = CollectTextureFromEye(EVREye.Eye_Left);
-                
+
                 if (eyeTexture == null)
                 {
                     UnityEngine.Debug.LogError("[InferencePoseClient] Failed to collect left eye texture!");
                     EndTiming("CaptureAndEncodeImage");
                     return "";
                 }
-                
+
                 // Process the texture (compress if needed) and encode it
                 if (useAsyncGPUReadback && SystemInfo.supportsAsyncGPUReadback)
                 {
@@ -1221,11 +1073,11 @@ namespace CLOVR.IPCClient
                         return Convert.ToBase64String(encodedBytes);
                     }
                 }
-                
+
                 // Fallback to direct texture processing
                 byte[] bytes = ProcessTextureDirectly(eyeTexture);
                 Destroy(eyeTexture);
-                
+
                 if (bytes != null && bytes.Length > 0)
                 {
                     EndTiming("CaptureAndEncodeImage");
@@ -1236,7 +1088,7 @@ namespace CLOVR.IPCClient
             {
                 UnityEngine.Debug.LogError($"[InferencePoseClient] Error capturing eye texture: {e.Message}");
             }
-            
+
             EndTiming("CaptureAndEncodeImage");
             return "";
         }
@@ -1255,7 +1107,7 @@ namespace CLOVR.IPCClient
             }
 
             Texture2D eyeTexture = null;
-            
+
             try
             {
                 // Get the left eye texture directly from OpenVR
@@ -1269,20 +1121,21 @@ namespace CLOVR.IPCClient
                 onComplete?.Invoke("");
                 yield break;
             }
-            
+
             if (eyeTexture == null)
             {
                 UnityEngine.Debug.LogError("[InferencePoseClient] Failed to collect left eye texture!");
                 onComplete?.Invoke("");
                 yield break;
             }
-            
+
             // Process the texture asynchronously if supported
             if (useAsyncGPUReadback && SystemInfo.supportsAsyncGPUReadback)
             {
                 // Start the asynchronous processing
                 StartTiming("ProcessTextureWithGPUReadbackAsync");
-                yield return StartCoroutine(ProcessTextureWithGPUReadbackAsync(eyeTexture, (bytes) => {
+                yield return StartCoroutine(ProcessTextureWithGPUReadbackAsync(eyeTexture, (bytes) =>
+                {
                     EndTiming("ProcessTextureWithGPUReadbackAsync");
                     // This callback will be executed when the GPU readback is complete
                     if (bytes != null && bytes.Length > 0)
@@ -1299,7 +1152,7 @@ namespace CLOVR.IPCClient
                 // The callback will handle the completion, so we're done here
                 yield break;
             }
-            
+
             try
             {
                 // Fallback to direct texture processing
@@ -1307,7 +1160,7 @@ namespace CLOVR.IPCClient
                 byte[] directBytes = ProcessTextureDirectly(eyeTexture);
                 EndTiming("ProcessTextureDirectly");
                 Destroy(eyeTexture);
-                
+
                 if (directBytes != null && directBytes.Length > 0)
                 {
                     onComplete?.Invoke(Convert.ToBase64String(directBytes));
@@ -1332,7 +1185,7 @@ namespace CLOVR.IPCClient
         private Texture2D CollectTextureFromEye(EVREye eye)
         {
             StartTiming("CollectTextureFromEye_Internal");
-            
+
             uint width = 0, height = 0;
             // Get VR dimensions (cached to avoid repeated OpenVR calls)
             if (!vrDimensionsCached)
@@ -1349,11 +1202,11 @@ namespace CLOVR.IPCClient
             // Get texture from pool with correct dimensions (fixes dimension mismatch warnings)
             var tex = GetTexture2DFromPool((int)width, (int)height, TextureFormat.RGBA32, true);
             var nativeTex = System.IntPtr.Zero;
-            
+
             StartTiming("GetMirrorTextureD3D11");
             var status = OpenVR.Compositor.GetMirrorTextureD3D11(eye, tex.GetNativeTexturePtr(), ref nativeTex);
             EndTiming("GetMirrorTextureD3D11");
-            
+
             if (status == EVRCompositorError.None)
             {
                 try
@@ -1373,21 +1226,21 @@ namespace CLOVR.IPCClient
                 UnityEngine.Debug.LogError($"[InferencePoseClient] Error collecting eye texture: {status}");
                 return null;
             }
-            
+
             EndTiming("CollectTextureFromEye_Internal");
             return tex;
         }
-        
+
         /// <summary>
         /// Gets or creates a RenderTexture from the pool with the specified dimensions and format
         /// </summary>
         private RenderTexture GetRenderTextureFromPool(int width, int height, RenderTextureFormat format = RenderTextureFormat.ARGB32, bool enableRandomWrite = true)
         {
             StartTiming("GetRenderTextureFromPool");
-            
+
             // Create a unique key for this texture configuration
             string key = $"{width}x{height}_{format}_{enableRandomWrite}";
-            
+
             // Check if we have this texture in the pool
             if (renderTexturePool.TryGetValue(key, out RenderTexture rt) && rt != null)
             {
@@ -1395,15 +1248,15 @@ namespace CLOVR.IPCClient
                 EndTiming("GetRenderTextureFromPool");
                 return rt;
             }
-            
+
             // No suitable texture in pool, create a new one
             rt = new RenderTexture(width, height, 0, format, RenderTextureReadWrite.Linear);
             rt.enableRandomWrite = enableRandomWrite;
             rt.Create();
-            
+
             // Add to pool
             renderTexturePool[key] = rt;
-            
+
             EndTiming("GetRenderTextureFromPool");
             return rt;
         }
@@ -1434,10 +1287,10 @@ namespace CLOVR.IPCClient
         private Texture2D GetTexture2DFromPool(int width, int height, TextureFormat format = TextureFormat.RGB24, bool mipChain = false)
         {
             StartTiming("GetTexture2DFromPool");
-            
+
             // Create a unique key for this texture configuration
             string key = $"{width}x{height}_{format}_{mipChain}";
-            
+
             // Check if we have this texture in the pool
             if (texture2DPool.TryGetValue(key, out Texture2D tex) && tex != null)
             {
@@ -1445,13 +1298,13 @@ namespace CLOVR.IPCClient
                 EndTiming("GetTexture2DFromPool");
                 return tex;
             }
-            
+
             // No suitable texture in pool, create a new one
             tex = new Texture2D(width, height, format, mipChain);
-            
+
             // Add to pool
             texture2DPool[key] = tex;
-            
+
             EndTiming("GetTexture2DFromPool");
             return tex;
         }
@@ -1470,10 +1323,10 @@ namespace CLOVR.IPCClient
         private ComputeBuffer GetComputeBufferFromPool(int size, int stride)
         {
             StartTiming("GetComputeBufferFromPool");
-            
+
             // Create a unique key for this buffer configuration
             string key = $"buffer_{size}_{stride}";
-            
+
             // Check if we have this buffer in the pool
             if (computeBufferPool.TryGetValue(key, out ComputeBuffer buffer) && buffer != null)
             {
@@ -1481,13 +1334,13 @@ namespace CLOVR.IPCClient
                 EndTiming("GetComputeBufferFromPool");
                 return buffer;
             }
-            
+
             // No suitable buffer in pool, create a new one
             buffer = new ComputeBuffer(size, stride);
-            
+
             // Add to pool
             computeBufferPool[key] = buffer;
-            
+
             EndTiming("GetComputeBufferFromPool");
             return buffer;
         }
@@ -1506,23 +1359,23 @@ namespace CLOVR.IPCClient
                 int finalWidth = texIn.width;
                 int finalHeight = texIn.height;
                 bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
-                
+
                 if (needsResize)
                 {
                     finalWidth = imageWidth;
                     finalHeight = imageHeight;
                 }
-                
+
                 // Get or create a render texture for output
                 RenderTexture outputRT = GetRenderTextureFromPool(finalWidth, finalHeight);
-                
+
                 // Create a compute buffer to receive the encoded data
                 // Each pixel is packed into a single uint (RGB)
                 ComputeBuffer encodedBuffer = GetComputeBufferFromPool(finalWidth * finalHeight, sizeof(uint));
-                
+
                 // Find the appropriate kernel
                 int kernelIndex = flipTextureShader.FindKernel("FlipResizeAndConvert");
-                
+
                 // Set compute shader parameters
                 flipTextureShader.SetTexture(kernelIndex, "InputTexture", texIn);
                 flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
@@ -1532,17 +1385,17 @@ namespace CLOVR.IPCClient
                 flipTextureShader.SetInt("OutputWidth", finalWidth);
                 flipTextureShader.SetInt("OutputHeight", finalHeight);
                 flipTextureShader.SetFloat("CompressionQuality", jpgQuality / 100f); // Convert 0-100 to 0-1 range
-                
+
                 // Calculate thread groups (8x8 threads per group)
                 int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
                 int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
-                
+
                 // Dispatch the compute shader
                 flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
-                
+
                 // Request async readback of the encoded buffer
                 // This avoids the expensive texture readback and JPG encoding
-                AsyncGPUReadback.Request(encodedBuffer, (AsyncGPUReadbackRequest request) => 
+                AsyncGPUReadback.Request(encodedBuffer, (AsyncGPUReadbackRequest request) =>
                 {
                     try
                     {
@@ -1552,15 +1405,15 @@ namespace CLOVR.IPCClient
                             onComplete?.Invoke(null);
                             return;
                         }
-                        
+
                         // Get the packed RGB data
                         NativeArray<uint> packedData = request.GetData<uint>();
-                        
+
                         try
                         {
                             // Create a texture
                             Texture2D resultTexture = new Texture2D(finalWidth, finalHeight, TextureFormat.RGB24, false);
-                            
+
                             // Unpack the RGB data
                             Color32[] colors = new Color32[packedData.Length];
                             for (int i = 0; i < packedData.Length; i++)
@@ -1571,17 +1424,17 @@ namespace CLOVR.IPCClient
                                 byte b = (byte)(packed & 0xFF);
                                 colors[i] = new Color32(r, g, b, 255);
                             }
-                            
+
                             // Set the pixels
                             resultTexture.SetPixels32(colors);
                             resultTexture.Apply(false);
-                            
+
                             // Encode to JPG
                             byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
-                            
+
                             // Clean up
                             UnityEngine.Object.Destroy(resultTexture);
-                            
+
                             // Return the result
                             onComplete?.Invoke(jpgData);
                         }
@@ -1603,7 +1456,7 @@ namespace CLOVR.IPCClient
                 UnityEngine.Debug.LogError($"[InferencePoseClient] Error in GPU processing: {e.Message}");
                 onComplete?.Invoke(null);
             }
-            
+
             // No need to wait for completion - the callback will handle everything
             EndTiming("ProcessTextureWithOnePassGPUAsync");
             yield break;
@@ -1622,31 +1475,31 @@ namespace CLOVR.IPCClient
                 yield return StartCoroutine(ProcessTextureWithOnePassGPUAsync(texIn, onComplete));
                 yield break;
             }
-            
+
             // Fall back to the original method if compute shader is not available
             StartTiming("ProcessTextureWithGPUReadbackAsync_Internal");
             try
             {
                 // Get or create a render texture from the pool
                 RenderTexture source = GetRenderTextureFromPool(texIn.width, texIn.height);
-                
+
                 // Blit the input texture to the source render texture
                 Graphics.Blit(texIn, source);
-                
+
                 // Calculate output dimensions based on compression settings
                 int finalWidth = texIn.width;
                 int finalHeight = texIn.height;
                 bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
-                
+
                 if (needsResize)
                 {
                     finalWidth = imageWidth;
                     finalHeight = imageHeight;
                 }
-                
+
                 // Request the readback directly from the source texture
                 // Pass the dimensions to the callback
-                AsyncGPUReadback.Request(source, 0, (AsyncGPUReadbackRequest request) => 
+                AsyncGPUReadback.Request(source, 0, (AsyncGPUReadbackRequest request) =>
                 {
                     try
                     {
@@ -1664,7 +1517,7 @@ namespace CLOVR.IPCClient
                 UnityEngine.Debug.LogError($"[InferencePoseClient] Error in GPU readback: {e.Message}");
                 onComplete?.Invoke(null);
             }
-            
+
             // No need to wait for completion - the callback will handle everything
             EndTiming("ProcessTextureWithGPUReadbackAsync_Internal");
             yield break;
@@ -1684,7 +1537,7 @@ namespace CLOVR.IPCClient
                 EndTiming("OnCompleteReadbackOptimized");
                 return;
             }
-            
+
             try
             {
                 // Use GPU-based processing if compute shader is available (preferred path)
@@ -1692,22 +1545,22 @@ namespace CLOVR.IPCClient
                 {
                     // Get a pooled output render texture
                     RenderTexture outputRT = GetOutputRenderTexture(finalWidth, finalHeight);
-                    
+
                     // Create a temporary texture to hold the original data directly from the request
                     // This is more efficient than creating a new Texture2D and copying data
                     // Using RGBA32 format consistently throughout the pipeline
                     Texture2D tempTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false, true);
-                    
+
                     // Copy the data from request directly
                     tempTexture.LoadRawTextureData(request.GetData<byte>());
                     tempTexture.Apply(false);
-                    
+
                     // Choose kernel based on whether we need to resize
                     bool needsResize = originalWidth != finalWidth || originalHeight != finalHeight;
-                    int kernelIndex = needsResize ? 
-                        flipTextureShader.FindKernel("FlipAndResize") : 
+                    int kernelIndex = needsResize ?
+                        flipTextureShader.FindKernel("FlipAndResize") :
                         flipTextureShader.FindKernel("FlipVertical");
-                    
+
                     // Set compute shader parameters
                     flipTextureShader.SetTexture(kernelIndex, "InputTexture", tempTexture);
                     flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
@@ -1715,30 +1568,30 @@ namespace CLOVR.IPCClient
                     flipTextureShader.SetInt("InputHeight", originalHeight);
                     flipTextureShader.SetInt("OutputWidth", finalWidth);
                     flipTextureShader.SetInt("OutputHeight", finalHeight);
-                    
+
                     // Calculate thread groups (8x8 threads per group)
                     int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
                     int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
-                    
+
                     // Dispatch the compute shader
                     flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
-                    
+
                     // Get or create a pooled result texture
                     // This uses RGB24 format (3 channels) for server compatibility
                     Texture2D resultTexture = GetResultTexture(finalWidth, finalHeight);
-                    
+
                     // Read pixels from the render texture
                     RenderTexture.active = outputRT;
                     resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                     resultTexture.Apply(false);
-                    
+
                     // Encode to JPG
                     byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
-                    
+
                     // Clean up temporary resources
                     RenderTexture.active = null;
                     Destroy(tempTexture);
-                    
+
                     // Pass the JPG data
                     onComplete?.Invoke(jpgData);
                 }
@@ -1748,41 +1601,41 @@ namespace CLOVR.IPCClient
                     // Create a temporary texture to hold the original data
                     // Using RGBA32 for the initial texture to match the GPU readback format
                     Texture2D tempTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
-                    
+
                     // Copy the data from request
                     tempTexture.LoadRawTextureData(request.GetData<byte>());
                     tempTexture.Apply(false);
-                    
+
                     // Check if we need to resize
                     bool needsResize = originalWidth != finalWidth || originalHeight != finalHeight;
-                    
+
                     if (needsResize)
                     {
                         // Get a pooled render texture for resizing
                         RenderTexture rt = GetOutputRenderTexture(finalWidth, finalHeight);
-                        
+
                         // Flip the texture vertically
                         FlipTextureVertically(tempTexture);
-                        
+
                         // Blit to resize
                         Graphics.Blit(tempTexture, rt);
-                        
+
                         // Get or create a pooled result texture
                         // This uses RGB24 format (3 channels) for server compatibility
                         Texture2D resultTexture = GetResultTexture(finalWidth, finalHeight);
-                        
+
                         // Read pixels from the render texture
                         RenderTexture.active = rt;
                         resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                         resultTexture.Apply(false);
-                        
+
                         // Encode to JPG
                         byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
-                        
+
                         // Clean up temporary resources
                         RenderTexture.active = null;
                         Destroy(tempTexture);
-                        
+
                         // Pass the JPG data
                         onComplete?.Invoke(jpgData);
                     }
@@ -1790,13 +1643,13 @@ namespace CLOVR.IPCClient
                     {
                         // No compression - just flip
                         FlipTextureVertically(tempTexture);
-                        
+
                         // Encode to JPG
                         byte[] jpgData = tempTexture.EncodeToJPG(jpgQuality);
-                        
+
                         // Clean up
                         Destroy(tempTexture);
-                        
+
                         // Pass the JPG data
                         onComplete?.Invoke(jpgData);
                     }
@@ -1823,34 +1676,36 @@ namespace CLOVR.IPCClient
                 EndTiming("ProcessTextureWithGPUReadback");
                 return ProcessTextureDirectly(texIn);
             }
-            
+
             // Create a TaskCompletionSource to wait for the async operation
             var completionSource = new TaskCompletionSource<byte[]>();
-            
+
             // Calculate output dimensions based on compression settings
             int finalWidth = texIn.width;
             int finalHeight = texIn.height;
             bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
-            
+
             if (needsResize)
             {
                 finalWidth = imageWidth;
                 finalHeight = imageHeight;
             }
-            
+
             // Get or create a render texture from the pool
             RenderTexture source = GetSourceRenderTexture(texIn.width, texIn.height);
-            
+
             // Blit the input texture to the source render texture
             Graphics.Blit(texIn, source);
-            
+
             // Request the readback using the optimized implementation
-            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(source, 0, (AsyncGPUReadbackRequest req) => {
-                OnCompleteReadbackOptimized(req, texIn.width, texIn.height, finalWidth, finalHeight, (bytes) => {
+            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(source, 0, (AsyncGPUReadbackRequest req) =>
+            {
+                OnCompleteReadbackOptimized(req, texIn.width, texIn.height, finalWidth, finalHeight, (bytes) =>
+                {
                     completionSource.SetResult(bytes);
                 });
             });
-            
+
             // Wait for the result with a timeout
             if (completionSource.Task.Wait(1000))
             {
@@ -1878,30 +1733,30 @@ namespace CLOVR.IPCClient
                 EndTiming("OnCompleteReadback");
                 return;
             }
-            
+
             try
             {
                 // Apply compression if enabled
                 int finalWidth = originalWidth;
                 int finalHeight = originalHeight;
                 bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
-                
+
                 if (needsResize)
                 {
                     finalWidth = imageWidth;
                     finalHeight = imageHeight;
                 }
-                
+
                 // Create a temporary texture to hold the original data
                 // Using RGBA32 for the initial texture to match the GPU readback format
                 Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
-                
+
                 // Copy the data from request
                 for (var i = 0; i < request.layerCount; i++)
                     originalTexture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
-                
+
                 originalTexture.Apply();
-                
+
                 // Use GPU-based processing if compute shader is available
                 if (flipTextureShader != null)
                 {
@@ -1909,12 +1764,12 @@ namespace CLOVR.IPCClient
                     RenderTexture outputRT = RenderTexture.GetTemporary(finalWidth, finalHeight, 0, RenderTextureFormat.ARGB32);
                     outputRT.enableRandomWrite = true;
                     outputRT.Create();
-                    
+
                     // Choose kernel based on whether we need to resize
-                    int kernelIndex = needsResize ? 
-                        flipTextureShader.FindKernel("FlipAndResize") : 
+                    int kernelIndex = needsResize ?
+                        flipTextureShader.FindKernel("FlipAndResize") :
                         flipTextureShader.FindKernel("FlipVertical");
-                    
+
                     // Set compute shader parameters
                     flipTextureShader.SetTexture(kernelIndex, "InputTexture", originalTexture);
                     flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
@@ -1922,29 +1777,29 @@ namespace CLOVR.IPCClient
                     flipTextureShader.SetInt("InputHeight", originalHeight);
                     flipTextureShader.SetInt("OutputWidth", finalWidth);
                     flipTextureShader.SetInt("OutputHeight", finalHeight);
-                    
+
                     // Calculate thread groups (8x8 threads per group)
                     int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
                     int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
-                    
+
                     // Dispatch the compute shader
                     flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
-                    
+
                     // Create the final texture at the desired size
                     Texture2D resultTexture = new Texture2D(finalWidth, finalHeight, TextureFormat.RGB24, false);
                     RenderTexture.active = outputRT;
                     resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                     resultTexture.Apply(false);
-                    
+
                     // Encode to JPG instead of raw data
                     byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
-                    
+
                     // Clean up
                     RenderTexture.active = null;
                     RenderTexture.ReleaseTemporary(outputRT);
                     Destroy(originalTexture);
                     Destroy(resultTexture);
-                    
+
                     // Pass the JPG data
                     onComplete?.Invoke(jpgData);
                 }
@@ -1955,28 +1810,28 @@ namespace CLOVR.IPCClient
                     {
                         // Create a temporary RenderTexture for resizing
                         RenderTexture rt = RenderTexture.GetTemporary(finalWidth, finalHeight, 0, RenderTextureFormat.ARGB32);
-                        
+
                         // Flip the texture vertically
                         FlipTextureVertically(originalTexture);
-                        
+
                         // Blit to resize
                         Graphics.Blit(originalTexture, rt);
-                        
+
                         // Create the final texture at the desired size
                         Texture2D resizedTexture = new Texture2D(finalWidth, finalHeight, TextureFormat.RGB24, false);
                         RenderTexture.active = rt;
                         resizedTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                         resizedTexture.Apply(false);
-                        
+
                         // Encode to JPG instead of raw data
                         byte[] jpgData = resizedTexture.EncodeToJPG(jpgQuality);
-                        
+
                         // Clean up
                         RenderTexture.active = null;
                         RenderTexture.ReleaseTemporary(rt);
                         Destroy(originalTexture);
                         Destroy(resizedTexture);
-                        
+
                         // Pass the JPG data
                         onComplete?.Invoke(jpgData);
                     }
@@ -1984,13 +1839,13 @@ namespace CLOVR.IPCClient
                     {
                         // No compression - just flip
                         FlipTextureVertically(originalTexture);
-                        
+
                         // Encode to JPG instead of raw data
                         byte[] jpgData = originalTexture.EncodeToJPG(jpgQuality);
-                        
+
                         // Clean up
                         Destroy(originalTexture);
-                        
+
                         // Pass the JPG data
                         onComplete?.Invoke(jpgData);
                     }
@@ -2002,7 +1857,7 @@ namespace CLOVR.IPCClient
             }
             EndTiming("OnCompleteReadback");
         }
-        
+
         /// <summary>
         /// Process texture directly without AsyncGPUReadback
         /// Optimized to reuse textures when possible
@@ -2014,32 +1869,32 @@ namespace CLOVR.IPCClient
             {
                 // Get or create a render texture from the pool
                 RenderTexture source = GetSourceRenderTexture(texIn.width, texIn.height);
-                
+
                 // Blit the input texture to the source render texture
                 Graphics.Blit(texIn, source);
-                
+
                 // Apply compression if enabled
                 int finalWidth = texIn.width;
                 int finalHeight = texIn.height;
                 bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
-                
+
                 if (needsResize)
                 {
                     finalWidth = imageWidth;
                     finalHeight = imageHeight;
                 }
-                    
+
                 // Get or create an output render texture from the pool
                 RenderTexture outputRT = GetOutputRenderTexture(finalWidth, finalHeight);
-                    
+
                 // Use compute shader for flipping and resizing if available
                 if (flipTextureShader != null)
                 {
                     // Choose kernel based on whether we need to resize
-                    int kernelIndex = needsResize ? 
-                        flipTextureShader.FindKernel("FlipAndResize") : 
+                    int kernelIndex = needsResize ?
+                        flipTextureShader.FindKernel("FlipAndResize") :
                         flipTextureShader.FindKernel("FlipVertical");
-                        
+
                     // Set compute shader parameters
                     flipTextureShader.SetTexture(kernelIndex, "InputTexture", source);
                     flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
@@ -2047,11 +1902,11 @@ namespace CLOVR.IPCClient
                     flipTextureShader.SetInt("InputHeight", texIn.height);
                     flipTextureShader.SetInt("OutputWidth", finalWidth);
                     flipTextureShader.SetInt("OutputHeight", finalHeight);
-                        
+
                     // Calculate thread groups (8x8 threads per group)
                     int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
                     int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
-                        
+
                     // Dispatch the compute shader
                     flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
                 }
@@ -2060,35 +1915,35 @@ namespace CLOVR.IPCClient
                     // CPU fallback path if compute shader is not available
                     // Blit to resize
                     Graphics.Blit(source, outputRT);
-                        
+
                     // Get a pooled texture for CPU flipping
                     Texture2D tempTexture = GetResultTexture(finalWidth, finalHeight);
                     RenderTexture.active = outputRT;
                     tempTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                     tempTexture.Apply(false);
-                        
+
                     // Flip the texture vertically using CPU method
                     FlipTextureVertically(tempTexture);
-                        
+
                     // Copy back to output render texture
                     Graphics.Blit(tempTexture, outputRT);
                 }
-                
-                
+
+
                 // Get or create a result texture from the pool
                 Texture2D resultTexture = GetResultTexture(finalWidth, finalHeight);
-                
+
                 // Read pixels from the output render texture
                 RenderTexture.active = needsResize ? outputRT : source;
                 resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
                 resultTexture.Apply(false);
-                
+
                 // Encode to JPG instead of raw data
                 byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
-                
+
                 // Reset render texture active
                 RenderTexture.active = null;
-                
+
                 EndTiming("ProcessTextureDirectly");
                 return jpgData;
             }
@@ -2111,13 +1966,13 @@ namespace CLOVR.IPCClient
             int width = texture.width;
             int height = texture.height;
             int halfHeight = height / 2;
-            
+
             // Only iterate through half the height, swapping top and bottom pixels in-place
             for (int y = 0; y < halfHeight; y++)
             {
                 int topRowStart = y * width;
                 int bottomRowStart = (height - y - 1) * width;
-                
+
                 for (int x = 0; x < width; x++)
                 {
                     Color32 temp = pixels[topRowStart + x];
@@ -2125,13 +1980,13 @@ namespace CLOVR.IPCClient
                     pixels[bottomRowStart + x] = temp;
                 }
             }
-            
+
             texture.SetPixels32(pixels);
             texture.Apply(false); // false = don't make texture readable again (optimization)
             EndTiming("FlipTextureVertically");
         }
 
-        private void StoreControllerInputValues(float leftIndex, float rightIndex, float leftHand, float rightHand, 
+        private void StoreControllerInputValues(float leftIndex, float rightIndex, float leftHand, float rightHand,
                                               float leftThumbX, float leftThumbY, float rightThumbX, float rightThumbY)
         {
             leftIndexTrigger = leftIndex;
@@ -2143,7 +1998,7 @@ namespace CLOVR.IPCClient
             rightThumbstickX = rightThumbX;
             rightThumbstickY = rightThumbY;
         }
-        
+
         private void ApplyAction(float[] action)
         {
             StartTiming("ApplyAction");
@@ -2158,9 +2013,9 @@ namespace CLOVR.IPCClient
             {
                 // Create a PoseReplayFrame from the action data
                 var frame = new XRT_OVR_Grabber.PoseReplayFrame();
-                
+
                 int index = 0;
-                
+
                 // Action format from Python:
                 // [0-2]: Head position delta, [3-6]: Head rotation delta (quaternion),
                 // [7-9]: Left controller position delta, [10-13]: Left controller rotation delta,
@@ -2168,19 +2023,19 @@ namespace CLOVR.IPCClient
                 // [21-23]: XR Origin position delta,
                 // [24]: Left index trigger, [25]: Right index trigger, [26]: Left hand trigger, [27]: Right hand trigger,
                 // [28-29]: Left thumbstick XY, [30-31]: Right thumbstick XY
-                
+
                 // Parse HMD position and rotation
                 frame.hmdPosition = new Vector3(action[index++], action[index++], action[index++]);
                 frame.hmdRotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
-                
+
                 // Parse left controller position and rotation
                 frame.leftControllerPosition = new Vector3(action[index++], action[index++], action[index++]);
                 frame.leftControllerRotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
-                
+
                 // Parse right controller position and rotation
                 frame.rightControllerPosition = new Vector3(action[index++], action[index++], action[index++]);
                 frame.rightControllerRotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
-                
+
                 // Store the latest pose values for use in GetCurrentQPos
                 latestHmdPosition = frame.hmdPosition;
                 latestHmdRotation = frame.hmdRotation;
@@ -2189,137 +2044,7 @@ namespace CLOVR.IPCClient
                 latestRightControllerPosition = frame.rightControllerPosition;
                 latestRightControllerRotation = frame.rightControllerRotation;
                 useLatestPoseValues = true;
-                
-                // Skip XR Origin position delta (3 values)
-                index += 3;
-                
-                // Store controller input values for use in GetCurrentQPos
-                if (index + 7 < action.Length)
-                {
-                    // Left and right trigger values
-                    float leftIndexTrigger = action[index++];
-                    float rightIndexTrigger = action[index++];
-                    float leftHandTrigger = action[index++];
-                    float rightHandTrigger = action[index++];
-                    
-                    // Thumbstick values
-                    float leftThumbstickX = action[index++];
-                    float leftThumbstickY = action[index++];
-                    float rightThumbstickX = action[index++];
-                    float rightThumbstickY = action[index++];
-                    
-                    // Set button values
-                    // frame.leftTriggerValue = leftIndexTrigger;
-                    // frame.leftGripValue = leftHandTrigger;
-                    // frame.rightTriggerValue = rightIndexTrigger;
-                    // frame.rightGripValue = rightHandTrigger;
-                    
-                    // Set button states using edge detection
-                    if (!prevLeftTriggerState && leftIndexTrigger > triggerPressThreshold)
-                    {
-                        frame.leftTriggerState = true;
-                    }
-                    else if (prevLeftTriggerState && leftIndexTrigger < triggerReleaseThreshold)
-                    {
-                        frame.leftTriggerState = false;
-                    }
-                    else
-                    {
-                        frame.leftTriggerState = prevLeftTriggerState;
-                    }
-                    
-                    if (!prevLeftGripState && leftHandTrigger > gripPressThreshold)
-                    {
-                        frame.leftGripState = true;
-                    }
-                    else if (prevLeftGripState && leftHandTrigger < gripReleaseThreshold)
-                    {
-                        frame.leftGripState = false;
-                    }
-                    else
-                    {
-                        frame.leftGripState = prevLeftGripState;
-                    }
-                    
-                    if (!prevRightTriggerState && rightIndexTrigger > triggerPressThreshold)
-                    {
-                        frame.rightTriggerState = true;
-                    }
-                    else if (prevRightTriggerState && rightIndexTrigger < triggerReleaseThreshold)
-                    {
-                        frame.rightTriggerState = false;
-                    }
-                    else
-                    {
-                        frame.rightTriggerState = prevRightTriggerState;
-                    }
-                    
-                    if (!prevRightGripState && rightHandTrigger > gripPressThreshold)
-                    {
-                        frame.rightGripState = true;
-                    }
-                    else if (prevRightGripState && rightHandTrigger < gripReleaseThreshold)
-                    {
-                        frame.rightGripState = false;
-                    }
-                    else
-                    {
-                        frame.rightGripState = prevRightGripState;
-                    }
-                    
-                    // Log button values
-                    UnityEngine.Debug.Log($"Left Index Trigger: {leftIndexTrigger}, Left Hand Trigger: {leftHandTrigger}, Right Index Trigger: {rightIndexTrigger}, Right Hand Trigger: {rightHandTrigger}");
 
-                    // Store current button states as previous for next comparison
-                    prevLeftTriggerState = frame.leftTriggerState;
-                    prevRightTriggerState = frame.rightTriggerState;
-                    prevLeftGripState = frame.leftGripState;
-                    prevRightGripState = frame.rightGripState;
-                    
-                    // Update button states
-                    leftIndexTrigger = frame.leftTriggerState ? 1.0f : 0.0f;
-                    leftHandTrigger = frame.leftGripState ? 1.0f : 0.0f;
-                    rightIndexTrigger = frame.rightTriggerState ? 1.0f : 0.0f;
-                    rightHandTrigger = frame.rightGripState ? 1.0f : 0.0f;
-
-                    // log button states
-                    // UnityEngine.Debug.Log($"Left Index Trigger: {leftIndexTrigger}, Left Hand Trigger: {leftHandTrigger}, Right Index Trigger: {rightIndexTrigger}, Right Hand Trigger: {rightHandTrigger}");
-                    // Store these values for use in GetCurrentQPos
-                    StoreControllerInputValues(leftIndexTrigger, rightIndexTrigger, leftHandTrigger, rightHandTrigger,
-                                              leftThumbstickX, leftThumbstickY, rightThumbstickX, rightThumbstickY);
-                }
-
-                // Optional: parse generic tracker poses (appended after thumbsticks)
-                // Each tracker: 3 position + 4 rotation = 7 floats.
-                // Backward compatible: parse as many complete tracker chunks as are present (up to 3).
-                int remaining = action.Length - index;
-                int trackerCount = Mathf.Min(3, remaining / 7);
-                for (int t = 0; t < trackerCount; t++)
-                {
-                    Vector3 pos = new Vector3(action[index++], action[index++], action[index++]);
-                    Quaternion rot = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
-
-                    if (t == 0)
-                    {
-                        frame.genericTracker1Position = pos;
-                        frame.genericTracker1Rotation = rot;
-                    }
-                    else if (t == 1)
-                    {
-                        frame.genericTracker2Position = pos;
-                        frame.genericTracker2Rotation = rot;
-                    }
-                    else if (t == 2)
-                    {
-                        frame.genericTracker3Position = pos;
-                        frame.genericTracker3Rotation = rot;
-                    }
-
-                    latestTrackerPositions[t] = pos;
-                    latestTrackerRotations[t] = rot;
-                    latestTrackerPoseValid[t] = true;
-                }
-                
                 // Apply the pose to OpenVR devices
                 deviceController.ApplyPoseToOpenVR(frame);
             }
@@ -2327,7 +2052,7 @@ namespace CLOVR.IPCClient
             {
                 UnityEngine.Debug.LogError($"Error applying action: {e.Message}");
             }
-            
+
             EndTiming("ApplyAction");
         }
 
@@ -2352,7 +2077,7 @@ namespace CLOVR.IPCClient
         {
             shouldReconnect = false;
             DisconnectFromServer();
-            
+
             // Clear stored controller input values
             leftIndexTrigger = 0f;
             rightIndexTrigger = 0f;
@@ -2362,7 +2087,7 @@ namespace CLOVR.IPCClient
             leftThumbstickY = 0f;
             rightThumbstickX = 0f;
             rightThumbstickY = 0f;
-            
+
             // Clear stored pose values
             latestHmdPosition = Vector3.zero;
             latestHmdRotation = Quaternion.identity;
@@ -2377,7 +2102,7 @@ namespace CLOVR.IPCClient
                 latestTrackerPoseValid[i] = false;
             }
             useLatestPoseValues = false;
-            
+
             // Clear action queue
             lock (lockObject)
             {
@@ -2418,18 +2143,16 @@ namespace CLOVR.IPCClient
         private class StateData
         {
             public float[] qpos;
-            public string image;
             public int timestep;
             public int imageWidth;
             public int imageHeight;
             public string imageFormat = "jpg"; // Now using JPG encoding instead of raw data
-            
+
             // Toggle commands to send to Python server (using int for JsonUtility compatibility)
             public int toggle_window_size = -1;  // -1 = not set, 0 = false, 1 = true
             public int toggle_decay_factor = -1;
             public int toggle_update_rate = -1;
-            
-            public float[] audio;
+
             public int audioSampleRate;
         }
 
@@ -2445,7 +2168,7 @@ namespace CLOVR.IPCClient
             public bool enable_dynamic_decay_factor;
             public bool enable_dynamic_update_rate;
         }
-        
+
         /// <summary>
         /// Display dynamic window information and toggle controls on screen
         /// </summary>
@@ -2456,21 +2179,21 @@ namespace CLOVR.IPCClient
             style.fontSize = 16;
             style.normal.textColor = Color.white;
             style.fontStyle = FontStyle.Bold;
-            
+
             // Create a GUI style for buttons
             GUIStyle buttonStyle = new GUIStyle(GUI.skin.button);
             buttonStyle.fontSize = 14;
             buttonStyle.fontStyle = FontStyle.Bold;
-            
+
             // Display current values in top-left corner
             GUI.Label(new Rect(10, 10, 300, 25), $"Window Size: {currentWindowSize}", style);
             GUI.Label(new Rect(10, 35, 300, 25), $"Decay Factor: {currentDecayFactor}", style);
             GUI.Label(new Rect(10, 60, 300, 25), $"Update Rate: {currentInferenceUpdateRate:F4}s", style);
             GUI.Label(new Rect(10, 85, 300, 25), $"Auto Rate: {(useAutoUpdateRate ? "ON" : "OFF")}", style);
-            
+
             // Dynamic Window Component Toggles
             GUI.Label(new Rect(10, 120, 300, 25), "Dynamic Window Controls:", style);
-            
+
             // Window Size Toggle
             bool newWindowSizeToggle = GUI.Toggle(new Rect(10, 150, 200, 25), guiWindowSizeToggle, "Dynamic Window Size");
             if (newWindowSizeToggle != guiWindowSizeToggle)
@@ -2478,7 +2201,7 @@ namespace CLOVR.IPCClient
                 guiWindowSizeToggle = newWindowSizeToggle;
                 SendToggleCommand("window_size", guiWindowSizeToggle);
             }
-            
+
             // Decay Factor Toggle
             bool newDecayFactorToggle = GUI.Toggle(new Rect(10, 175, 200, 25), guiDecayFactorToggle, "Dynamic Decay Factor");
             if (newDecayFactorToggle != guiDecayFactorToggle)
@@ -2486,7 +2209,7 @@ namespace CLOVR.IPCClient
                 guiDecayFactorToggle = newDecayFactorToggle;
                 SendToggleCommand("decay_factor", guiDecayFactorToggle);
             }
-            
+
             // Update Rate Toggle
             bool newUpdateRateToggle = GUI.Toggle(new Rect(10, 200, 200, 25), guiUpdateRateToggle, "Dynamic Update Rate");
             if (newUpdateRateToggle != guiUpdateRateToggle)
@@ -2494,16 +2217,16 @@ namespace CLOVR.IPCClient
                 guiUpdateRateToggle = newUpdateRateToggle;
                 SendToggleCommand("update_rate", guiUpdateRateToggle);
             }
-            
+
             // Status indicators
-            GUI.Label(new Rect(220, 150, 100, 25), enableDynamicWindowSize ? "[ON]" : "[OFF]", 
+            GUI.Label(new Rect(220, 150, 100, 25), enableDynamicWindowSize ? "[ON]" : "[OFF]",
                      enableDynamicWindowSize ? style : new GUIStyle(style) { normal = { textColor = Color.red } });
-            GUI.Label(new Rect(220, 175, 100, 25), enableDynamicDecayFactor ? "[ON]" : "[OFF]", 
+            GUI.Label(new Rect(220, 175, 100, 25), enableDynamicDecayFactor ? "[ON]" : "[OFF]",
                      enableDynamicDecayFactor ? style : new GUIStyle(style) { normal = { textColor = Color.red } });
-            GUI.Label(new Rect(220, 200, 100, 25), enableDynamicUpdateRate ? "[ON]" : "[OFF]", 
+            GUI.Label(new Rect(220, 200, 100, 25), enableDynamicUpdateRate ? "[ON]" : "[OFF]",
                      enableDynamicUpdateRate ? style : new GUIStyle(style) { normal = { textColor = Color.red } });
         }
-        
+
         /// <summary>
         /// Send toggle command to Python server
         /// </summary>
@@ -2516,17 +2239,16 @@ namespace CLOVR.IPCClient
                 UnityEngine.Debug.LogWarning($"Cannot send toggle command - not connected to server");
                 return;
             }
-            
+
             try
             {
                 // Create state data with toggle command
                 var stateData = new StateData
                 {
                     qpos = GetCurrentQPos(),
-                    image = "", // Empty image for toggle commands to reduce bandwidth
                     timestep = clientTimestep
                 };
-                
+
                 // Set the appropriate toggle field (using int values for JsonUtility compatibility)
                 switch (componentType)
                 {
@@ -2540,11 +2262,11 @@ namespace CLOVR.IPCClient
                         stateData.toggle_update_rate = enabled ? 1 : 0;
                         break;
                 }
-                
+
                 // Convert to JSON and send
                 string jsonData = JsonUtility.ToJson(stateData);
                 byte[] data = Encoding.UTF8.GetBytes(jsonData + "END_OF_MESSAGE");
-                
+
                 lock (lockObject)
                 {
                     if (isConnected && stream != null)
