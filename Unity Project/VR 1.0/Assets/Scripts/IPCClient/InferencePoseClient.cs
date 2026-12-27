@@ -12,6 +12,7 @@ using Valve.VR;
 using UnityEngine.Rendering;
 using System.Diagnostics; // For Stopwatch
 using Unity.Collections;
+using Accord.Statistics.Distributions;
 
 namespace CLOVR.IPCClient
 {
@@ -21,6 +22,8 @@ namespace CLOVR.IPCClient
     /// </summary>
     public class InferencePoseClient : MonoBehaviour
     {
+        var inferenceStat = new AggregatedStatistics();
+
         // Dynamic window tracking
         private int currentWindowSize = 0;
         private string currentDecayFactor = "0.0000";
@@ -163,6 +166,8 @@ namespace CLOVR.IPCClient
         [Tooltip("How frequently to send state and apply actions (in seconds)")]
         private float updateInterval = 0.0333f; // Default for ~30Hz
         private float updateTimer = 0f;
+        private int updatesSinceLastAction = 0; // Counter for updates without action
+
         [SerializeField]
         [Tooltip("Number of updates to wait before retrying state send")]
         private int maxUpdatesBetweenSends = 3; // Retry sending state after this many updates
@@ -841,6 +846,7 @@ namespace CLOVR.IPCClient
                 {
                     qpos = GetCurrentQPos(),
                     timestep = clientTimestep,
+                    time = DateTime.Now,
                 };
 
                 // Convert to JSON
@@ -901,12 +907,12 @@ namespace CLOVR.IPCClient
 
             try
             {
-                // Create state data with texture dimensions and format
                 StartTiming("CreateStateData_and_JSON");
                 var stateData = new StateData
                 {
                     qpos = qpos,
                     timestep = currentTimestep,
+                    time = DateTime.Now,
                 };
 
                 // Convert to JSON
@@ -2036,6 +2042,9 @@ namespace CLOVR.IPCClient
                 frame.rightControllerPosition = new Vector3(action[index++], action[index++], action[index++]);
                 frame.rightControllerRotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
 
+                // Aggregate inference time for obstacle offsetting
+                inferenceStat.Add(action[index++]);
+
                 // Store the latest pose values for use in GetCurrentQPos
                 latestHmdPosition = frame.hmdPosition;
                 latestHmdRotation = frame.hmdRotation;
@@ -2044,7 +2053,6 @@ namespace CLOVR.IPCClient
                 latestRightControllerPosition = frame.rightControllerPosition;
                 latestRightControllerRotation = frame.rightControllerRotation;
                 useLatestPoseValues = true;
-
                 // Apply the pose to OpenVR devices
                 deviceController.ApplyPoseToOpenVR(frame);
             }
@@ -2070,6 +2078,15 @@ namespace CLOVR.IPCClient
             }
         }
 
+        public void WriteInferenceStats()
+        {
+            double mean = inferenceStat.Mean;
+            double std = inferenceStat.SampleStandardDeviation;
+            using var writer = new StreamWriter("inference_stats.txt");
+            writer.WriteLine($"Mean: {mean}");
+            writer.WriteLine($"Std: {std}");
+        }
+
         /// <summary>
         /// Stop the connection to the inference server
         /// </summary>
@@ -2077,6 +2094,7 @@ namespace CLOVR.IPCClient
         {
             shouldReconnect = false;
             DisconnectFromServer();
+            WriteInferenceStats();
 
             // Clear stored controller input values
             leftIndexTrigger = 0f;
@@ -2144,16 +2162,13 @@ namespace CLOVR.IPCClient
         {
             public float[] qpos;
             public int timestep;
-            public int imageWidth;
-            public int imageHeight;
-            public string imageFormat = "jpg"; // Now using JPG encoding instead of raw data
+            public float time;
 
             // Toggle commands to send to Python server (using int for JsonUtility compatibility)
             public int toggle_window_size = -1;  // -1 = not set, 0 = false, 1 = true
             public int toggle_decay_factor = -1;
             public int toggle_update_rate = -1;
 
-            public int audioSampleRate;
         }
 
         [Serializable]
@@ -2161,6 +2176,7 @@ namespace CLOVR.IPCClient
         {
             public float[] action;
             public int timestep;
+            public float time;
             public int window_size;
             public string decay_factor;
             public string stepped_inference_update_rate;
@@ -2246,7 +2262,8 @@ namespace CLOVR.IPCClient
                 var stateData = new StateData
                 {
                     qpos = GetCurrentQPos(),
-                    timestep = clientTimestep
+                    timestep = clientTimestep,
+                    time = DateTime.Now,
                 };
 
                 // Set the appropriate toggle field (using int values for JsonUtility compatibility)
