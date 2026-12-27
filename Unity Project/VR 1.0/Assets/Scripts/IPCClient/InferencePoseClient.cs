@@ -2114,17 +2114,18 @@ namespace CLOVR.IPCClient
                     File.Create(path);
                 }
                 string[] lines = File.ReadAllLines(path);
-                var runningInferenceDuration = inferenceDuration;
-                var runningInferenceCount = inferenceCount;
-                double.TryParse(lines[0], out double runningInferenceDuration);
-                int.TryParse(lines[1], out int runningInferencecount);
+                double.TryParse(lines[0], out double cumulativeDuration);
+                int.TryParse(lines[1], out int cumulativeCount);
+
+                runningDuration = cumulativeDuration + inferenceDuration;
+                runningCount = cumulativeCount + inferenceCount;
 
                 File.WriteAllLines(path, new[]
                 {
-                    $"{inferenceDuration}",
-                    $"{inferenceCount}",
+                    runningDuration.toString(),
+                    runningCount.toString(),
                 });
-                savedInferenceCount = inferenceCount;
+                savedInferenceCount = runningCount;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
