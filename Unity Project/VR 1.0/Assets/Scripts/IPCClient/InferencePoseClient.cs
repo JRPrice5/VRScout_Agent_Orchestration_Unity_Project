@@ -2128,7 +2128,6 @@ namespace CLOVR.IPCClient
                     $"{inferenceCount}",
                 });
                 savedInferenceCount = inferenceCount;
-                UnityEngine.Debug.Log($"Saved inference stats for {count} samples to {path}");
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
