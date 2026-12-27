@@ -2046,9 +2046,7 @@ namespace CLOVR.IPCClient
                 // In the full format, action[21] is the XR origin's X coordinate.
                 if (action.Length == index + 1)
                 {
-                    UnityEngine.Debug.LogError($"Action length: {action.Length}");
-                    UnityEngine.Debug.LogError($"Index: {index}");
-                    float duration = action[index];
+                    float duration = DateTime.UtcNow - action[index];
                     if (duration >= 0 && !float.IsInfinity(duration))
                         inferenceStat.Push(duration);
                 }
