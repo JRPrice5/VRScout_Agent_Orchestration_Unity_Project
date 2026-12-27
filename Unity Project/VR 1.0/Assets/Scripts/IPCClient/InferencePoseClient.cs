@@ -2122,8 +2122,8 @@ namespace CLOVR.IPCClient
 
                 File.WriteAllLines(path, new[]
                 {
-                    runningDuration.toString(),
-                    runningCount.toString(),
+                    runningDuration.ToString(),
+                    runningCount.ToString(),
                 });
                 savedInferenceCount = runningCount;
             }
