@@ -2117,8 +2117,8 @@ namespace CLOVR.IPCClient
                 double.TryParse(lines[0], out double cumulativeDuration);
                 int.TryParse(lines[1], out int cumulativeCount);
 
-                runningDuration = cumulativeDuration + inferenceDuration;
-                runningCount = cumulativeCount + inferenceCount;
+                double runningDuration = cumulativeDuration + inferenceDuration;
+                double runningCount = cumulativeCount + inferenceCount;
 
                 File.WriteAllLines(path, new[]
                 {
