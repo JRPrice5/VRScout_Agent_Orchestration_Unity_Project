@@ -2065,6 +2065,8 @@ namespace CLOVR.IPCClient
             catch (Exception e)
             {
                 UnityEngine.Debug.LogError($"Error applying action: {e.Message}");
+                UnityEngine.Debug.LogError($"Action length: {action.Length}");
+                UnityEngine.Debug.LogError($"Index: {index}");
             }
 
             EndTiming("ApplyAction");
