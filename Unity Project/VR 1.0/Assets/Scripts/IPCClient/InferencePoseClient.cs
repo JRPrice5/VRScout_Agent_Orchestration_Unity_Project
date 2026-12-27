@@ -2008,7 +2008,7 @@ namespace CLOVR.IPCClient
         private void ApplyAction(float[] action)
         {
             StartTiming("ApplyAction");
-            if (action == null || action.Length < 21 || deviceController == null || deviceController.IsConnectedToDriver() == false)
+            if (action == null || deviceController == null || deviceController.IsConnectedToDriver() == false)
             {
                 UnityEngine.Debug.LogWarning("Cannot apply action: Invalid action data or missing device controller or not connected to driver");
                 EndTiming("ApplyAction");
