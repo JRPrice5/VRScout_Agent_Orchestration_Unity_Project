@@ -2116,11 +2116,8 @@ namespace CLOVR.IPCClient
                 string[] lines = File.ReadAllLines(path);
                 var runningInferenceDuration = inferenceDuration;
                 var runningInferenceCount = inferenceCount;
-                if (double.TryParse(lines[0]) && int.TryParse(lines[1]))
-                {
-                    runningInferenceDuration += double.Parse(lines[0]);
-                    runningInferenceCount += int.Parse(lines[1]);
-                }
+                double.TryParse(lines[0], out double runningInferenceDuration);
+                int.TryParse(lines[1], out int runningInferencecount);
 
                 File.WriteAllLines(path, new[]
                 {
