@@ -22,7 +22,9 @@ namespace CLOVR.IPCClient
     /// </summary>
     public class InferencePoseClient : MonoBehaviour
     {
-        private readonly RunningStatistics inferenceStat = new RunningStatistics();
+        private double lastDuration = 0.033;
+        private double inferenceDuration;
+        private int inferenceCount;
         private long savedInferenceCount;
 
         // Dynamic window tracking
@@ -230,7 +232,7 @@ namespace CLOVR.IPCClient
 
         // Timestep synchronization
         private int clientTimestep = 0;
-        private Dictionary<int, float[]> actionQueue = new Dictionary<int, float[]>();
+        private Dictionary<int, (float[], double)> actionQueue = new Dictionary<int, (float[], double)>();
         private int maxQueueSize = 10; // Limit queue size to prevent memory issues
         // Track the latest timestep present in the action queue for O(1) retrieval
         private int latestTimestepInQueue = int.MinValue;
@@ -552,7 +554,24 @@ namespace CLOVR.IPCClient
                 {
                     int latestTimestep = latestTimestepInQueue;
 
-                    ApplyAction(actionQueue[latestTimestep]);
+                    ApplyAction(actionQueue[latestTimestep].Item1);
+
+                    // Only the compact pose format can carry a trailing inference time.
+                    // In the full format, action[21] is the XR origin's X coordinate.
+                    double obstacleTime = actionQueue[latestTimestep].item2;
+                    if (obstacleTime != -1)
+                    {
+                        DateTimeOffset py = DateTimeOffset.FromUnixTimeMilliseconds((long)(obstacleTime * 1000));
+                        TimeSpan diff = DateTimeOffset.UtcNow - py;
+                        double duration = diff.TotalSeconds;
+                        if (duration >= 0 && !double.IsInfinity(duration))
+                        {
+                            lastDuration = duration;
+                            inferenceDuration += duration;
+                            inferenceCount += 1;
+                        }
+                    }
+
                     UnityEngine.Debug.Log($"Applied latest action for timestep {latestTimestep}");
 
                     // Drop all queued (older) actions as they are now stale
@@ -809,7 +828,7 @@ namespace CLOVR.IPCClient
                     lock (lockObject)
                     {
                         // Add the action to the queue with its timestep
-                        actionQueue[actionData.timestep] = actionData.action;
+                        actionQueue[actionData.timestep] = (actionData.action, actionData.obstacle_time);
                         UnityEngine.Debug.Log($"Added action for timestep {actionData.timestep}");
                         // Update tracked latest timestep
                         if (actionData.timestep > latestTimestepInQueue)
@@ -850,7 +869,7 @@ namespace CLOVR.IPCClient
                 {
                     qpos = GetCurrentQPos(),
                     timestep = clientTimestep,
-                    time = Time.realtimeSinceStartup,
+                    time = lastDuration,
                 };
 
                 // Convert to JSON
@@ -916,7 +935,7 @@ namespace CLOVR.IPCClient
                 {
                     qpos = qpos,
                     timestep = currentTimestep,
-                    time = Time.realtimeSinceStartup,
+                    time = lastDuration,
                 };
 
                 // Convert to JSON
@@ -2046,16 +2065,6 @@ namespace CLOVR.IPCClient
                 frame.rightControllerPosition = new Vector3(action[index++], action[index++], action[index++]);
                 frame.rightControllerRotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
 
-                // Only the compact pose format can carry a trailing inference time.
-                // In the full format, action[21] is the XR origin's X coordinate.
-                if (action.Length == index + 1)
-                {
-                    DateTimeOffset py = DateTimeOffset.FromUnixTimeMilliseconds((long)(action[index] * 1000));
-                    TimeSpan diff = DateTimeOffset.UtcNow - py;
-                    double duration = diff.TotalSeconds;
-                    if (duration >= 0 && !double.IsInfinity(duration))
-                        inferenceStat.Push(duration);
-                }
 
                 // Store the latest pose values for use in GetCurrentQPos
                 latestHmdPosition = frame.hmdPosition;
@@ -2094,20 +2103,32 @@ namespace CLOVR.IPCClient
         public void WriteInferenceStats()
         {
             // StopConnection and OnDestroy can both run for the same session.
-            long count = inferenceStat.Count;
-            if (count == savedInferenceCount)
+            if (inferenceCount == savedInferenceCount)
                 return;
 
             try
             {
                 string path = Path.GetFullPath("inference_stats.txt");
+                if (!File.Exists(path))
+                {
+                    File.Create(path);
+                }
+                string[] lines = File.ReadAllLines(path);
+                var runningInferenceDuration = inferenceDuration;
+                var runningInferenceCount = inferenceCount;
+                if (double.TryParse(lines[0]) && int.TryParse(lines[1]))
+                {
+                    runningInferenceDuration += double.Parse(lines[0]);
+                    runningInferenceCount += int.Parse(lines[1]);
+                }
+
                 File.WriteAllLines(path, new[]
                 {
-                    $"Mean: {inferenceStat.Mean}",
-                    $"Std: {inferenceStat.StandardDeviation}"
+                    $"{inferenceDuration}",
+                    $"{inferenceCount}",
                 });
-                savedInferenceCount = count;
-                UnityEngine.Debug.Log($"Saved inference statistics for {count} samples to {path}");
+                savedInferenceCount = inferenceCount;
+                UnityEngine.Debug.Log($"Saved inference stats for {count} samples to {path}");
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
@@ -2190,7 +2211,7 @@ namespace CLOVR.IPCClient
         {
             public float[] qpos;
             public int timestep;
-            public float time;
+            public double time;
 
             // Toggle commands to send to Python server (using int for JsonUtility compatibility)
             public int toggle_window_size = -1;  // -1 = not set, 0 = false, 1 = true
@@ -2203,6 +2224,7 @@ namespace CLOVR.IPCClient
         private class ActionData
         {
             public float[] action;
+            public double obstacle_time;
             public int timestep;
             public float time;
             public int window_size;
@@ -2291,7 +2313,7 @@ namespace CLOVR.IPCClient
                 {
                     qpos = GetCurrentQPos(),
                     timestep = clientTimestep,
-                    time = Time.realtimeSinceStartup,
+                    time = lastDuration,
                 };
 
                 // Set the appropriate toggle field (using int values for JsonUtility compatibility)
