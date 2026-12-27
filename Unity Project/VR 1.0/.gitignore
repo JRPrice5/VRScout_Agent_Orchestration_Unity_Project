@@ -49,6 +49,7 @@ Thumbs.db
 *.app
 *.exe
 *.dll
+!/Assets/Plugins/MathNet.Numerics.dll
 *.manifest
 *.ipa
 

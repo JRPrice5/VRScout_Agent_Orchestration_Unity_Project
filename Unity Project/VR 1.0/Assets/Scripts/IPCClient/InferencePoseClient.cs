@@ -12,7 +12,7 @@ using Valve.VR;
 using UnityEngine.Rendering;
 using System.Diagnostics; // For Stopwatch
 using Unity.Collections;
-using Accord.Statistics.Distributions;
+using MathNet.Numerics.Statistics;
 
 namespace CLOVR.IPCClient
 {
@@ -22,7 +22,7 @@ namespace CLOVR.IPCClient
     /// </summary>
     public class InferencePoseClient : MonoBehaviour
     {
-        AggregatedStatistics inferenceStat = new AggregatedStatistics();
+        private readonly RunningStatistics inferenceStat = new RunningStatistics();
 
         // Dynamic window tracking
         private int currentWindowSize = 0;
@@ -846,7 +846,7 @@ namespace CLOVR.IPCClient
                 {
                     qpos = GetCurrentQPos(),
                     timestep = clientTimestep,
-                    time = DateTime.Now,
+                    time = Time.realtimeSinceStartup,
                 };
 
                 // Convert to JSON
@@ -912,7 +912,7 @@ namespace CLOVR.IPCClient
                 {
                     qpos = qpos,
                     timestep = currentTimestep,
-                    time = DateTime.Now,
+                    time = Time.realtimeSinceStartup,
                 };
 
                 // Convert to JSON
@@ -2008,7 +2008,7 @@ namespace CLOVR.IPCClient
         private void ApplyAction(float[] action)
         {
             StartTiming("ApplyAction");
-            if (action == null || action.Length == 0 || deviceController == null || deviceController.IsConnectedToDriver() == false)
+            if (action == null || action.Length < 21 || deviceController == null || deviceController.IsConnectedToDriver() == false)
             {
                 UnityEngine.Debug.LogWarning("Cannot apply action: Invalid action data or missing device controller or not connected to driver");
                 EndTiming("ApplyAction");
@@ -2042,8 +2042,14 @@ namespace CLOVR.IPCClient
                 frame.rightControllerPosition = new Vector3(action[index++], action[index++], action[index++]);
                 frame.rightControllerRotation = new Quaternion(action[index++], action[index++], action[index++], action[index++]);
 
-                // Aggregate inference time for obstacle offsetting
-                inferenceStat.Add(action[index++]);
+                // Only the compact pose format can carry a trailing inference time.
+                // In the full format, action[21] is the XR origin's X coordinate.
+                if (action.Length == index + 1)
+                {
+                    float duration = action[index];
+                    if (duration >= 0 && !float.IsInfinity(duration))
+                        inferenceStat.Push(duration);
+                }
 
                 // Store the latest pose values for use in GetCurrentQPos
                 latestHmdPosition = frame.hmdPosition;
@@ -2081,7 +2087,7 @@ namespace CLOVR.IPCClient
         public void WriteInferenceStats()
         {
             double mean = inferenceStat.Mean;
-            double std = inferenceStat.SampleStandardDeviation;
+            double std = inferenceStat.StandardDeviation;
             using var writer = new StreamWriter("inference_stats.txt");
             writer.WriteLine($"Mean: {mean}");
             writer.WriteLine($"Std: {std}");
@@ -2263,7 +2269,7 @@ namespace CLOVR.IPCClient
                 {
                     qpos = GetCurrentQPos(),
                     timestep = clientTimestep,
-                    time = DateTime.Now,
+                    time = Time.realtimeSinceStartup,
                 };
 
                 // Set the appropriate toggle field (using int values for JsonUtility compatibility)
