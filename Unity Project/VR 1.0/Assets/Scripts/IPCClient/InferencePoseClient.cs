@@ -23,6 +23,7 @@ namespace CLOVR.IPCClient
     public class InferencePoseClient : MonoBehaviour
     {
         private readonly RunningStatistics inferenceStat = new RunningStatistics();
+        private long savedInferenceCount;
 
         // Dynamic window tracking
         private int currentWindowSize = 0;
@@ -459,6 +460,8 @@ namespace CLOVR.IPCClient
                 audioThread.Join(500);
             }
 
+            WriteInferenceStats();
+
             // Clean up resources
             shouldReconnect = false;
             DisconnectFromServer();
@@ -572,6 +575,7 @@ namespace CLOVR.IPCClient
                     shouldReconnect = false;
                     isConnected = false;
                     actionReceived = false;
+                    WriteInferenceStats();
                 }
                 // Use either synchronous or asynchronous processing based on settings
                 if (useAsyncProcessing)
@@ -2087,11 +2091,26 @@ namespace CLOVR.IPCClient
 
         public void WriteInferenceStats()
         {
-            double mean = inferenceStat.Mean;
-            double std = inferenceStat.StandardDeviation;
-            using var writer = new StreamWriter("inference_stats.txt");
-            writer.WriteLine($"Mean: {mean}");
-            writer.WriteLine($"Std: {std}");
+            // StopConnection and OnDestroy can both run for the same session.
+            long count = inferenceStat.Count;
+            if (count == savedInferenceCount)
+                return;
+
+            try
+            {
+                string path = Path.GetFullPath("inference_stats.txt");
+                File.WriteAllLines(path, new[]
+                {
+                    $"Mean: {inferenceStat.Mean}",
+                    $"Std: {inferenceStat.StandardDeviation}"
+                });
+                savedInferenceCount = count;
+                UnityEngine.Debug.Log($"Saved inference statistics for {count} samples to {path}");
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                UnityEngine.Debug.LogError($"Could not save inference_stats.txt: {e.Message}");
+            }
         }
 
         /// <summary>
