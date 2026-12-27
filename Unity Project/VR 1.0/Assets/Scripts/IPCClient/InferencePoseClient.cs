@@ -2050,7 +2050,7 @@ namespace CLOVR.IPCClient
                 // In the full format, action[21] is the XR origin's X coordinate.
                 if (action.Length == index + 1)
                 {
-                    DateTimeOffset py = DateTimeOffset.FromUnixTimeMilliseconds((long)(pySeconds * 1000));
+                    DateTimeOffset py = DateTimeOffset.FromUnixTimeMilliseconds((long)(action[index] * 1000));
                     TimeSpan diff = DateTimeOffset.UtcNow - py;
                     double duration = diff.TotalSeconds;
                     if (duration >= 0 && !double.IsInfinity(duration))
