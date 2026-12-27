@@ -24,7 +24,7 @@ namespace CLOVR.IPCClient
     {
         private double lastDuration = 0.033;
         private double inferenceDuration;
-        private int inferenceCount;
+        private long inferenceCount;
         private long savedInferenceCount;
 
         // Dynamic window tracking
@@ -2115,10 +2115,10 @@ namespace CLOVR.IPCClient
                 }
                 string[] lines = File.ReadAllLines(path);
                 double.TryParse(lines[0], out double cumulativeDuration);
-                int.TryParse(lines[1], out int cumulativeCount);
+                long.TryParse(lines[1], out long cumulativeCount);
 
                 double runningDuration = cumulativeDuration + inferenceDuration;
-                double runningCount = cumulativeCount + inferenceCount;
+                long runningCount = cumulativeCount + inferenceCount;
 
                 File.WriteAllLines(path, new[]
                 {
