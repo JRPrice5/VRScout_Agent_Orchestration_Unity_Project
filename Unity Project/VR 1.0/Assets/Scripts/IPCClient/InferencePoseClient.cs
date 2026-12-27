@@ -2053,7 +2053,7 @@ namespace CLOVR.IPCClient
                     DateTimeOffset py = DateTimeOffset.FromUnixTimeMilliseconds((long)(pySeconds * 1000));
                     TimeSpan diff = DateTimeOffset.UtcNow - py;
                     double duration = diff.TotalSeconds;
-                    if (duration >= 0 && !float.IsInfinity(duration))
+                    if (duration >= 0 && !double.IsInfinity(duration))
                         inferenceStat.Push(duration);
                 }
 
