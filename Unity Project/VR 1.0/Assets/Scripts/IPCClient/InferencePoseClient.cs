@@ -22,7 +22,7 @@ namespace CLOVR.IPCClient
     /// </summary>
     public class InferencePoseClient : MonoBehaviour
     {
-        var inferenceStat = new AggregatedStatistics();
+        AggregatedStatistics inferenceStat = new AggregatedStatistics();
 
         // Dynamic window tracking
         private int currentWindowSize = 0;
