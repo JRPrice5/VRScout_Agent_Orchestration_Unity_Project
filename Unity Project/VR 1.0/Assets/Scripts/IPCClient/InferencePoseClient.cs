@@ -558,7 +558,7 @@ namespace CLOVR.IPCClient
 
                     // Only the compact pose format can carry a trailing inference time.
                     // In the full format, action[21] is the XR origin's X coordinate.
-                    double obstacleTime = actionQueue[latestTimestep].item2;
+                    double obstacleTime = actionQueue[latestTimestep].Item2;
                     if (obstacleTime != -1)
                     {
                         DateTimeOffset py = DateTimeOffset.FromUnixTimeMilliseconds((long)(obstacleTime * 1000));
