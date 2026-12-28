@@ -18,10 +18,11 @@ namespace CLOVR.IPCClient
 {
     /// <summary>
     /// Client for communicating with a Python inference server.
-    /// Sends real-time poses and left eye images to the server and applies received pose actions to virtual OpenVR devices.
+    /// Sends real-time poses to the server and applies received pose actions to virtual OpenVR devices.
     /// </summary>
     public class InferencePoseClient : MonoBehaviour
     {
+        private bool paused = false;
         private double songStart = -1;
         private double lastDuration = 0.033;
         private double inferenceDuration;
@@ -141,24 +142,9 @@ namespace CLOVR.IPCClient
         [Header("Network Settings")]
         [SerializeField] private string serverIP = "127.0.0.1";
         [SerializeField] private int serverPort = 5556;
+        [SerializeField] private string siraIP = "127.0.0.1";
+        [SerializeField] private int siraPort = 6557;
         [SerializeField] private float connectionRetryInterval = 5.0f;
-        [SerializeField, Range(1, 100), Tooltip("JPEG encoding quality (1-100). Higher values mean better quality but larger file size.")]
-        private int jpgQuality = 75;
-
-        [Header("Texture Processing")]
-        public ComputeShader flipTextureShader;
-
-        [Header("Eye Texture Settings")]
-        [Tooltip("Desired frame width in pixels.")]
-        [SerializeField] private int imageWidth = 224;
-        [Tooltip("Desired frame height in pixels.")]
-        [SerializeField] private int imageHeight = 224;
-        [Tooltip("Enable texture compression to reduce network traffic")]
-        [SerializeField] private bool enableTextureCompression = true;
-        [Tooltip("Use AsyncGPUReadback for more efficient texture capture")]
-        [SerializeField] private bool useAsyncGPUReadback = true;
-        [Tooltip("Use asynchronous coroutines for non-blocking texture processing")]
-        [SerializeField] private bool useAsyncProcessing = true;
 
         // OpenVR system reference
         private CVRSystem _vrSystem;
@@ -184,47 +170,24 @@ namespace CLOVR.IPCClient
         [SerializeField] private Transform leftControllerTransform;
         [SerializeField] private Transform rightControllerTransform;
 
-        [Header("Trigger Thresholds")]
-        [SerializeField] private float triggerPressThreshold = 0.5f;
-        [SerializeField] private float triggerReleaseThreshold = 0.4f;
-
-        [Header("Grip Thresholds")]
-        [SerializeField] private float gripPressThreshold = 0.5f;
-        [SerializeField] private float gripReleaseThreshold = 0.4f;
-
         [Header("Communication Timeout Auto-Stop switch")]
         [SerializeField] private bool autoStop = true;
 
-        [Header("Audio Settings")]
-        [SerializeField] private bool enableAudio = false;
-        [SerializeField] private string audioPipeName = "VRScoutAudioPipe";
-        [SerializeField] private string audioWrapperExecutable = "VRScoutAudioWrapper.exe";
-
-        // Audio Threading
-        private Thread audioThread;
-        private volatile bool keepAudioThreadAlive = false;
-        private List<float> audioAccumulator = new List<float>();
-        private readonly object audioAccumulatorLock = new object();
-        private int currentAudioSampleRate = 0;
-
-        private NamedPipeClientStream audioPipeClient;
-        private BinaryReader audioPipeReader;
-        private BinaryWriter audioPipeWriter;
-        private long audioCursor = 0;
-        private readonly object audioLock = new object();
-        private AudioWrapperLauncher audioLauncher;
-
         // Socket and connection variables
-        private TcpClient client;
-        private NetworkStream stream;
-        private bool isConnected = false;
-        private Thread receiveThread;
+        private TcpClient inferenceClient;
+        private NetworkStream inferenceStream;
+        private TcpClient siraClient;
+        private NetworkStream eventStream;
+        private bool isInferenceConnected = false;
+        private bool isEventsConnected = false;
+        private Thread receiveInferenceThread;
+        private Thread receiveSiraThread;
         private readonly object lockObject = new object();
         private bool shouldReconnect = true;
 
         // Public properties to expose connection objects
-        public NetworkStream NetworkStream => stream;
-        public TcpClient TcpClient => client;
+        public NetworkStream NetworkStream => inferenceStream;
+        public TcpClient TcpClient => inferenceClient;
         public string ServerIP => serverIP;
         public int ServerPort => serverPort;
 
@@ -241,11 +204,11 @@ namespace CLOVR.IPCClient
         // Status properties
         public bool IsConnected
         {
-            get { return isConnected; }
+            get { return isInferenceConnected; }
             set
             {
                 shouldReconnect = value;
-                isConnected = value;
+                isInferenceConnected = value;
                 actionReceived = false;
             }
         }
@@ -257,22 +220,6 @@ namespace CLOVR.IPCClient
         public string CurrentDecayFactor => currentDecayFactor;
         public float CurrentInferenceUpdateRate => currentInferenceUpdateRate;
 
-        // Controller input values (stored from received actions)
-        private float leftIndexTrigger = 0f;
-        private float rightIndexTrigger = 0f;
-        private float leftHandTrigger = 0f;
-        private float rightHandTrigger = 0f;
-        private float leftThumbstickX = 0f;
-        private float leftThumbstickY = 0f;
-        private float rightThumbstickX = 0f;
-        private float rightThumbstickY = 0f;
-
-        // Previous controller input states (for trigger and grip)
-        private bool prevLeftTriggerState = false;
-        private bool prevRightTriggerState = false;
-        private bool prevLeftGripState = false;
-        private bool prevRightGripState = false;
-
         // Latest HMD and controller positions and rotations (stored from received actions)
         private Vector3 latestHmdPosition = Vector3.zero;
         private Quaternion latestHmdRotation = Quaternion.identity;
@@ -280,22 +227,7 @@ namespace CLOVR.IPCClient
         private Quaternion latestLeftControllerRotation = Quaternion.identity;
         private Vector3 latestRightControllerPosition = Vector3.zero;
         private Quaternion latestRightControllerRotation = Quaternion.identity;
-        private readonly Vector3[] latestTrackerPositions = new Vector3[3] { Vector3.zero, Vector3.zero, Vector3.zero };
-        private readonly Quaternion[] latestTrackerRotations = new Quaternion[3] { Quaternion.identity, Quaternion.identity, Quaternion.identity };
-        private readonly bool[] latestTrackerPoseValid = new bool[3] { false, false, false };
         private bool useLatestPoseValues = false;
-
-        // Enhanced texture pooling for better performance
-        private Dictionary<string, RenderTexture> renderTexturePool = new Dictionary<string, RenderTexture>();
-        private Dictionary<string, Texture2D> texture2DPool = new Dictionary<string, Texture2D>();
-        private Dictionary<string, ComputeBuffer> computeBufferPool = new Dictionary<string, ComputeBuffer>();
-        private int lastTextureWidth;
-        private int lastTextureHeight;
-        private int lastOutputWidth;
-        private int lastOutputHeight;
-
-        // Maximum number of textures to keep in each pool
-        private const int MAX_POOL_SIZE = 3;
 
         // Cached VR dimensions to avoid repeated OpenVR calls
         private uint cachedVRWidth = 0;
@@ -347,144 +279,13 @@ namespace CLOVR.IPCClient
             Task.Run(() => ConnectToServer());
         }
 
-        private (float[], int) FetchAudio()
-        {
-            StartTiming("FetchAudio");
-            lock (audioAccumulatorLock)
-            {
-                // Return accumulated audio data
-                // If no data, return null or empty
-                if (audioAccumulator.Count == 0)
-                {
-                    EndTiming("FetchAudio");
-                    return (null, currentAudioSampleRate);
-                }
-
-                float[] samples = audioAccumulator.ToArray();
-                audioAccumulator.Clear();
-
-                EndTiming("FetchAudio");
-                return (samples, currentAudioSampleRate);
-            }
-        }
-
-        private void AudioCaptureLoop()
-        {
-            // Dedicated thread for audio fetching to prevent main thread blocking
-            while (keepAudioThreadAlive)
-            {
-                try
-                {
-                    // Ensure connection
-                    if (audioPipeClient == null || !audioPipeClient.IsConnected)
-                    {
-                        try
-                        {
-                            if (audioPipeClient != null) audioPipeClient.Dispose();
-                            audioPipeClient = new NamedPipeClientStream(".", audioPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-                            audioPipeClient.Connect(100); // 100ms timeout
-                            audioPipeReader = new BinaryReader(audioPipeClient);
-                            audioPipeWriter = new BinaryWriter(audioPipeClient);
-                            // Keep audioCursor as is to resume fetching
-                        }
-                        catch
-                        {
-                            // Connection failed, wait a bit before retrying
-                            audioPipeClient = null;
-                            Thread.Sleep(100);
-                            continue;
-                        }
-                    }
-
-                    // Request data
-                    // CMD_GET_SINCE_CURSOR = 2
-                    audioPipeWriter.Write((uint)2);
-                    audioPipeWriter.Write((long)audioCursor);
-                    audioPipeWriter.Flush();
-
-                    uint status = audioPipeReader.ReadUInt32();
-                    if (status != 0)
-                    {
-                        // Error or invalid status
-                        Thread.Sleep(5);
-                        continue;
-                    }
-
-                    int sr = audioPipeReader.ReadInt32();
-                    int ch = audioPipeReader.ReadInt32();
-                    long newCursor = audioPipeReader.ReadInt64();
-                    int payloadBytes = audioPipeReader.ReadInt32();
-
-                    if (payloadBytes > 0)
-                    {
-                        byte[] bytes = audioPipeReader.ReadBytes(payloadBytes);
-
-                        // Update state
-                        audioCursor = newCursor;
-
-                        // Convert bytes to float[]
-                        float[] samples = new float[payloadBytes / 4];
-                        Buffer.BlockCopy(bytes, 0, samples, 0, payloadBytes);
-
-                        lock (audioAccumulatorLock)
-                        {
-                            currentAudioSampleRate = sr;
-                            audioAccumulator.AddRange(samples);
-
-                            // Safety cap to prevent memory issues if consumption stops
-                            if (audioAccumulator.Count > 48000 * 5) // ~5 seconds buffer
-                            {
-                                audioAccumulator.RemoveRange(0, audioAccumulator.Count - 48000); // Keep last 1 second
-                            }
-                        }
-                    }
-                    else
-                    {
-                        // No new data, sleep briefly to yield CPU
-                        Thread.Sleep(1);
-                    }
-                }
-                catch (Exception)
-                {
-                    // Connection error or read error
-                    try { audioPipeClient?.Dispose(); } catch { }
-                    audioPipeClient = null;
-                    Thread.Sleep(100);
-                }
-            }
-        }
-
         private void OnDestroy()
         {
-            // Stop audio thread first
-            keepAudioThreadAlive = false;
-            if (audioThread != null && audioThread.IsAlive)
-            {
-                audioThread.Join(500);
-            }
-
             WriteInferenceStats();
 
             // Clean up resources
             shouldReconnect = false;
             DisconnectFromServer();
-
-            // Stop audio wrapper
-            if (audioLauncher != null)
-            {
-                audioLauncher.Stop();
-                audioLauncher = null;
-            }
-
-            // Clean up audio pipe
-            lock (audioLock)
-            {
-                if (audioPipeClient != null)
-                {
-                    try { audioPipeClient.Dispose(); } catch { }
-                    audioPipeClient = null;
-                }
-            }
 
             // Shutdown OpenVR if we initialized it
             if (_vrSystem != null)
@@ -494,60 +295,12 @@ namespace CLOVR.IPCClient
                 _vrSystem = null;
             }
 
-            // Clean up texture pool resources
-            CleanupTexturePool();
-        }
-
-        /// <summary>
-        /// Clean up all texture resources in the pool
-        /// </summary>
-        private void CleanupTexturePool()
-        {
-            // Clean up all RenderTextures in the pool
-            if (renderTexturePool != null)
-            {
-                foreach (var rt in renderTexturePool.Values)
-                {
-                    if (rt != null)
-                    {
-                        rt.Release();
-                        Destroy(rt);
-                    }
-                }
-                renderTexturePool.Clear();
-            }
-
-            // Clean up all Texture2Ds in the pool
-            if (texture2DPool != null)
-            {
-                foreach (var tex in texture2DPool.Values)
-                {
-                    if (tex != null)
-                    {
-                        Destroy(tex);
-                    }
-                }
-                texture2DPool.Clear();
-            }
-
-            // Clean up all ComputeBuffers in the pool
-            if (computeBufferPool != null)
-            {
-                foreach (var buffer in computeBufferPool.Values)
-                {
-                    if (buffer != null)
-                    {
-                        buffer.Release();
-                    }
-                }
-                computeBufferPool.Clear();
-            }
         }
 
         private void Update()
         {
             StartTiming("Update_Total");
-            if (songStart != -1)
+            if (songStart != -1 && !paused)
             {
                 bool actionApplied = false;
                 lock (lockObject)
@@ -589,13 +342,13 @@ namespace CLOVR.IPCClient
                     }
                 }
 
-                if (isConnected)
+                if (isInferenceConnected)
                 {
                     // If autoStop is enabled, set isConnected to false to stop sending state
                     if (autoStop && actionReceived)
                     {
                         shouldReconnect = false;
-                        isConnected = false;
+                        isInferenceConnected = false;
                         actionReceived = false;
                         WriteInferenceStats();
                     }
@@ -634,25 +387,34 @@ namespace CLOVR.IPCClient
                     DisconnectFromServer(); // Ensure we're disconnected first
 
                     UnityEngine.Debug.Log($"Connecting to inference server at {serverIP}:{serverPort}...");
-                    client = new TcpClient();
-                    client.Connect(serverIP, serverPort);
+                    inferenceClient = new TcpClient();
+                    inferenceClient.Connect(serverIP, serverPort);
                     // A hung agent stops reading; without this, the next state
                     // send blocks Unity's main thread forever (editor freezes).
-                    client.SendTimeout = 2000;
+                    inferenceClient.SendTimeout = 2000;
+                    siraClient = new TcpClient();
+                    siraClient.Connect(siraIP, siraPort);
+                    siraClient.SendTimeout = 2000;
 
                     lock (lockObject)
                     {
-                        stream = client.GetStream();
-                        isConnected = true;
+                        inferenceStream = inferenceClient.GetStream();
+                        isInferenceConnected = true;
+                        eventStream = siraClient.GetStream();
+                        isEventsConnected = true;
                         actionReceived = false;
                     }
 
                     UnityEngine.Debug.Log("Connected to inference server!");
 
                     // Start receiving data
-                    receiveThread = new Thread(ReceiveData);
-                    receiveThread.IsBackground = true;
-                    receiveThread.Start();
+                    receiveInferenceThread = new Thread(ReceiveInferenceData);
+                    receiveInferenceThread.IsBackground = true;
+                    receiveInferenceThread.Start();
+
+                    receiveSiraThread = new Thread(ReceiveEventData);
+                    receiveSiraThread.IsBackground = true;
+                    receiveSiraThread.Start();
 
                     // Exit the reconnection loop
                     break;
@@ -672,74 +434,74 @@ namespace CLOVR.IPCClient
             StartTiming("DisconnectFromServer_Total");
             lock (lockObject)
             {
-                isConnected = false;
+                isInferenceConnected = false;
             }
 
             // Stop and clean up receive thread
-            if (receiveThread != null && receiveThread.IsAlive)
+            if (receiveInferenceThread != null && receiveInferenceThread.IsAlive)
             {
                 try
                 {
-                    receiveThread.Join(1000); // Wait up to 1 second for thread to finish
+                    receiveInferenceThread.Join(1000); // Wait up to 1 second for thread to finish
                 }
                 catch (Exception e)
                 {
                     UnityEngine.Debug.LogWarning($"Error stopping receive thread: {e.Message}");
                 }
-                receiveThread = null;
+                receiveInferenceThread = null;
             }
 
             // Close network stream
-            if (stream != null)
+            if (inferenceStream != null)
             {
                 try
                 {
-                    stream.Close();
+                    inferenceStream.Close();
                 }
                 catch (Exception e)
                 {
                     UnityEngine.Debug.LogWarning($"Error closing network stream: {e.Message}");
                 }
-                stream = null;
+                inferenceStream = null;
             }
 
             // Close client
-            if (client != null)
+            if (inferenceClient != null)
             {
                 try
                 {
-                    client.Close();
+                    inferenceClient.Close();
                 }
                 catch (Exception e)
                 {
                     UnityEngine.Debug.LogWarning($"Error closing client: {e.Message}");
                 }
-                client = null;
+                inferenceClient = null;
             }
 
             UnityEngine.Debug.Log("Disconnected from server");
             EndTiming("DisconnectFromServer_Total");
         }
 
-        private void ReceiveData()
+        private void ReceiveEventData()
         {
             StartTiming("ReceiveData_Total");
             byte[] buffer = new byte[4096];
             StringBuilder messageBuilder = new StringBuilder();
 
-            while (isConnected)
+            while (isEventsConnected)
             {
                 try
                 {
                     lock (lockObject)
                     {
-                        if (!isConnected || stream == null)
+                        if (!isEventsConnected || eventStream == null)
                         {
                             break;
                         }
                     }
 
-                    int bytesRead = stream.Read(buffer, 0, buffer.Length);
+                    int bytesRead = eventStream.Read(buffer, 0, buffer.Length);
                     if (bytesRead == 0)
                     {
                         // Connection closed
@@ -752,7 +514,7 @@ namespace CLOVR.IPCClient
                     messageBuilder.Append(data);
 
                     // Process complete messages
-                    ProcessBuffer(messageBuilder);
+                    ProcessBuffer(messageBuilder, messageType = "event");
                 }
                 catch (Exception e)
                 {
@@ -764,7 +526,7 @@ namespace CLOVR.IPCClient
             // Connection lost, attempt to reconnect
             lock (lockObject)
             {
-                isConnected = false;
+                isEventsConnected = false;
             }
 
             if (shouldReconnect)
@@ -775,7 +537,61 @@ namespace CLOVR.IPCClient
             EndTiming("ReceiveData_Total");
         }
 
-        private void ProcessBuffer(StringBuilder buffer)
+        private void ReceiveInferenceData()
+        {
+            StartTiming("ReceiveData_Total");
+            byte[] buffer = new byte[4096];
+            StringBuilder messageBuilder = new StringBuilder();
+
+            while (isInferenceConnected)
+            {
+                try
+                {
+                    lock (lockObject)
+                    {
+                        if (!isInferenceConnected || inferenceStream == null)
+                        {
+                            break;
+                        }
+                    }
+
+                    int bytesRead = inferenceStream.Read(buffer, 0, buffer.Length);
+                    if (bytesRead == 0)
+                    {
+                        // Connection closed
+                        UnityEngine.Debug.Log("Server closed connection");
+                        break;
+                    }
+
+                    // Convert bytes to string
+                    string data = Encoding.UTF8.GetString(buffer, 0, bytesRead);
+                    messageBuilder.Append(data);
+
+                    // Process complete messages
+                    ProcessBuffer(messageBuilder, messageType = "inference");
+                }
+                catch (Exception e)
+                {
+                    UnityEngine.Debug.LogError($"Error receiving data: {e.Message}");
+                    break;
+                }
+            }
+
+            // Connection lost, attempt to reconnect
+            lock (lockObject)
+            {
+                isInferenceConnected = false;
+            }
+
+            if (shouldReconnect)
+            {
+                UnityEngine.Debug.Log("Connection lost. Attempting to reconnect...");
+                Task.Run(() => ConnectToServer());
+            }
+            EndTiming("ReceiveData_Total");
+        }
+
+        private void ProcessBuffer(StringBuilder buffer, String messageType)
         {
             string bufferStr = buffer.ToString();
             int endIndex;
@@ -791,89 +607,79 @@ namespace CLOVR.IPCClient
                 bufferStr = buffer.ToString();
 
                 // Process the message
-                ProcessMessage(message);
+                ProcessMessage(message, messageType);
             }
         }
 
-        private void ProcessMessage(string message)
+        private void ProcessMessage(string message, string messageType)
         {
             StartTiming("ProcessMessage");
             try
             {
-                // Parse the JSON message
-                ActionData actionData = JsonUtility.FromJson<ActionData>(message);
-
-                if (actionData != null && actionData.action != null)
+                if (messageType == "action")
                 {
-                    // Update window size and decay factor tracking
-                    currentWindowSize = actionData.window_size;
-                    currentDecayFactor = actionData.decay_factor ?? "0.0000";
+                    // Parse the JSON message
+                    ActionData actionData = JsonUtility.FromJson<ActionData>(message);
 
-                    // Update toggle states from server
-                    enableDynamicWindowSize = actionData.enable_dynamic_window_size;
-                    enableDynamicDecayFactor = actionData.enable_dynamic_decay_factor;
-                    enableDynamicUpdateRate = actionData.enable_dynamic_update_rate;
-
-                    // Sync GUI toggles with server state
-                    guiWindowSizeToggle = enableDynamicWindowSize;
-                    guiDecayFactorToggle = enableDynamicDecayFactor;
-                    guiUpdateRateToggle = enableDynamicUpdateRate;
-
-                    // Update inference update rate and apply if auto-adjustment is enabled
-                    if (float.TryParse(actionData.stepped_inference_update_rate ?? "0.02", out float newUpdateRate))
+                    if (actionData != null && actionData.action != null)
                     {
-                        currentInferenceUpdateRate = newUpdateRate;
-                        if (useAutoUpdateRate)
-                        {
-                            updateInterval = currentInferenceUpdateRate;
-                        }
-                    }
+                        // Update window size and decay factor tracking
+                        currentWindowSize = actionData.window_size;
+                        currentDecayFactor = actionData.decay_factor ?? "0.0000";
 
-                    lock (lockObject)
-                    {
-                        // Add the action to the queue with its timestep
-                        actionQueue[actionData.timestep] = (actionData.action, actionData.obstacle_time);
-                        UnityEngine.Debug.Log($"Added action for timestep {actionData.timestep}");
-                        // Update tracked latest timestep
-                        if (actionData.timestep > latestTimestepInQueue)
-                        {
-                            latestTimestepInQueue = actionData.timestep;
-                        }
+                        // Update toggle states from server
+                        enableDynamicWindowSize = actionData.enable_dynamic_window_size;
+                        enableDynamicDecayFactor = actionData.enable_dynamic_decay_factor;
+                        enableDynamicUpdateRate = actionData.enable_dynamic_update_rate;
 
-                        // Limit queue size by removing oldest entries if needed
-                        if (actionQueue.Count > maxQueueSize)
+                        // Sync GUI toggles with server state
+                        guiWindowSizeToggle = enableDynamicWindowSize;
+                        guiDecayFactorToggle = enableDynamicDecayFactor;
+                        guiUpdateRateToggle = enableDynamicUpdateRate;
+
+                        // Update inference update rate and apply if auto-adjustment is enabled
+                        if (float.TryParse(actionData.stepped_inference_update_rate ?? "0.02", out float newUpdateRate))
                         {
-                            int oldestTimestep = int.MaxValue;
-                            foreach (int timestep in actionQueue.Keys)
+                            currentInferenceUpdateRate = newUpdateRate;
+                            if (useAutoUpdateRate)
                             {
-                                if (timestep < oldestTimestep)
-                                {
-                                    oldestTimestep = timestep;
-                                }
+                                updateInterval = currentInferenceUpdateRate;
                             }
-                            actionQueue.Remove(oldestTimestep); // TODO: see if we can use more efficient removal
+                        }
+
+                        lock (lockObject)
+                        {
+                            // Add the action to the queue with its timestep
+                            actionQueue[actionData.timestep] = (actionData.action, actionData.obstacle_time);
+                            UnityEngine.Debug.Log($"Added action for timestep {actionData.timestep}");
+                            // Update tracked latest timestep
+                            if (actionData.timestep > latestTimestepInQueue)
+                            {
+                                latestTimestepInQueue = actionData.timestep;
+                            }
+
+                            // Limit queue size by removing oldest entries if needed
+                            if (actionQueue.Count > maxQueueSize)
+                            {
+                                int oldestTimestep = int.MaxValue;
+                                foreach (int timestep in actionQueue.Keys)
+                                {
+                                    if (timestep < oldestTimestep)
+                                    {
+                                        oldestTimestep = timestep;
+                                    }
+                                }
+                                actionQueue.Remove(oldestTimestep); // TODO: see if we can use more efficient removal
+                            }
                         }
                     }
                 }
-                else if (actionData != null && actionData.songStart != null)
+                else if (messageType == "event")
                 {
-                    songStart = actionData.songStart;
-                    clientTimestep = 0;
-
-                    // Clear stored pose values
-                    latestHmdPosition = Vector3.zero;
-                    latestHmdRotation = Quaternion.identity;
-                    latestLeftControllerPosition = Vector3.zero;
-                    latestLeftControllerRotation = Quaternion.identity;
-                    latestRightControllerPosition = Vector3.zero;
-                    latestRightControllerRotation = Quaternion.identity;
-                    useLatestPoseValues = false;
-
-                    // Clear action queue
-                    lock (lockObject)
+                    SiraData siraData = JsonUtility.FromJson<SiraData>(message);
+                    if (siraData != null)
                     {
-                        actionQueue.Clear();
-                        latestTimestepInQueue = int.MinValue;
+                        HandleSiraEvent(siraData.@event);
                     }
                 }
             }
@@ -882,6 +688,52 @@ namespace CLOVR.IPCClient
                 UnityEngine.Debug.LogError($"Error processing message: {e.Message}");
             }
             EndTiming("ProcessMessage");
+        }
+
+        private void HandleSiraEvent(SiraData siraData)
+        {
+            if (siraData == null || siraData.@event == null) { return; }
+
+            switch (siraData.@event)
+            {
+                case "songStart":
+                    songStart = siraData.time;
+                    ResetState();
+                    break;
+                case "pause":
+                    paused = true;
+                    break;
+                case "resume":
+                    paused = false;
+                    break;
+                case "menu":
+                    ResetState();
+                    break;
+                default:
+            }
+
+
+        }
+
+        private void ResetState()
+        {
+            clientTimestep = 0;
+
+            // Clear stored pose values
+            latestHmdPosition = Vector3.zero;
+            latestHmdRotation = Quaternion.identity;
+            latestLeftControllerPosition = Vector3.zero;
+            latestLeftControllerRotation = Quaternion.identity;
+            latestRightControllerPosition = Vector3.zero;
+            latestRightControllerRotation = Quaternion.identity;
+            useLatestPoseValues = false;
+
+            // Clear action queue
+            lock (lockObject)
+            {
+                actionQueue.Clear();
+                latestTimestepInQueue = int.MinValue;
+            }
         }
 
         private void SendStateToServer()
@@ -905,9 +757,9 @@ namespace CLOVR.IPCClient
 
                 lock (lockObject)
                 {
-                    if (isConnected && stream != null)
+                    if (isInferenceConnected && inferenceStream != null)
                     {
-                        stream.Write(data, 0, data.Length);
+                        inferenceStream.Write(data, 0, data.Length);
                     }
                 }
             }
@@ -916,7 +768,7 @@ namespace CLOVR.IPCClient
                 UnityEngine.Debug.LogError($"Error sending state data: {e.Message}");
                 lock (lockObject)
                 {
-                    isConnected = false;
+                    isInferenceConnected = false;
                 }
 
                 // Attempt to reconnect
@@ -971,9 +823,9 @@ namespace CLOVR.IPCClient
 
                 lock (lockObject)
                 {
-                    if (isConnected && stream != null)
+                    if (isInferenceConnected && inferenceStream != null)
                     {
-                        stream.Write(data, 0, data.Length);
+                        inferenceStream.Write(data, 0, data.Length);
                     }
                 }
                 EndTiming("CreateStateData_and_JSON");
@@ -993,7 +845,7 @@ namespace CLOVR.IPCClient
         {
             lock (lockObject)
             {
-                isConnected = false;
+                isInferenceConnected = false;
             }
 
             // Attempt to reconnect
@@ -1089,289 +941,6 @@ namespace CLOVR.IPCClient
         }
 
         /// <summary>
-        /// Captures and encodes the left eye image synchronously
-        /// </summary>
-        private string CaptureAndEncodeImage()
-        {
-            StartTiming("CaptureAndEncodeImage");
-            if (_vrSystem == null)
-            {
-                UnityEngine.Debug.LogError("[InferencePoseClient] OpenVR system not available!");
-                EndTiming("CaptureAndEncodeImage");
-                return "";
-            }
-
-            try
-            {
-                // Get the left eye texture directly from OpenVR
-                Texture2D eyeTexture = CollectTextureFromEye(EVREye.Eye_Left);
-
-                if (eyeTexture == null)
-                {
-                    UnityEngine.Debug.LogError("[InferencePoseClient] Failed to collect left eye texture!");
-                    EndTiming("CaptureAndEncodeImage");
-                    return "";
-                }
-
-                // Process the texture (compress if needed) and encode it
-                if (useAsyncGPUReadback && SystemInfo.supportsAsyncGPUReadback)
-                {
-                    // Use AsyncGPUReadback for more efficient texture processing
-                    // For synchronous operation in this method, we'll use a simple approach
-                    // that mimics the async pattern but blocks until complete
-                    byte[] encodedBytes = ProcessTextureWithGPUReadback(eyeTexture);
-                    if (encodedBytes != null && encodedBytes.Length > 0)
-                    {
-                        Destroy(eyeTexture);
-                        EndTiming("CaptureAndEncodeImage");
-                        return Convert.ToBase64String(encodedBytes);
-                    }
-                }
-
-                // Fallback to direct texture processing
-                byte[] bytes = ProcessTextureDirectly(eyeTexture);
-                Destroy(eyeTexture);
-
-                if (bytes != null && bytes.Length > 0)
-                {
-                    EndTiming("CaptureAndEncodeImage");
-                    return Convert.ToBase64String(bytes);
-                }
-            }
-            catch (Exception e)
-            {
-                UnityEngine.Debug.LogError($"[InferencePoseClient] Error capturing eye texture: {e.Message}");
-            }
-
-            EndTiming("CaptureAndEncodeImage");
-            return "";
-        }
-
-        /// <summary>
-        /// Captures and encodes the left eye image asynchronously using coroutines
-        /// </summary>
-        private IEnumerator CaptureAndEncodeImageAsync(Action<string> onComplete)
-        {
-            StartTiming("CaptureAndEncodeImageAsync_Internal");
-            if (_vrSystem == null)
-            {
-                UnityEngine.Debug.LogError("[InferencePoseClient] OpenVR system not available!");
-                onComplete?.Invoke("");
-                yield break;
-            }
-
-            Texture2D eyeTexture = null;
-
-            try
-            {
-                // Get the left eye texture directly from OpenVR
-                StartTiming("CollectTextureFromEye");
-                eyeTexture = CollectTextureFromEye(EVREye.Eye_Left);
-                EndTiming("CollectTextureFromEye");
-            }
-            catch (Exception e)
-            {
-                UnityEngine.Debug.LogError($"[InferencePoseClient] Error collecting eye texture: {e.Message}");
-                onComplete?.Invoke("");
-                yield break;
-            }
-
-            if (eyeTexture == null)
-            {
-                UnityEngine.Debug.LogError("[InferencePoseClient] Failed to collect left eye texture!");
-                onComplete?.Invoke("");
-                yield break;
-            }
-
-            // Process the texture asynchronously if supported
-            if (useAsyncGPUReadback && SystemInfo.supportsAsyncGPUReadback)
-            {
-                // Start the asynchronous processing
-                StartTiming("ProcessTextureWithGPUReadbackAsync");
-                yield return StartCoroutine(ProcessTextureWithGPUReadbackAsync(eyeTexture, (bytes) =>
-                {
-                    EndTiming("ProcessTextureWithGPUReadbackAsync");
-                    // This callback will be executed when the GPU readback is complete
-                    if (bytes != null && bytes.Length > 0)
-                    {
-                        string base64 = Convert.ToBase64String(bytes);
-                        onComplete?.Invoke(base64);
-                    }
-                    else
-                    {
-                        onComplete?.Invoke("");
-                    }
-                }));
-                EndTiming("CaptureAndEncodeImageAsync_Internal");
-                // The callback will handle the completion, so we're done here
-                yield break;
-            }
-
-            try
-            {
-                // Fallback to direct texture processing
-                StartTiming("ProcessTextureDirectly");
-                byte[] directBytes = ProcessTextureDirectly(eyeTexture);
-                EndTiming("ProcessTextureDirectly");
-                Destroy(eyeTexture);
-
-                if (directBytes != null && directBytes.Length > 0)
-                {
-                    onComplete?.Invoke(Convert.ToBase64String(directBytes));
-                }
-                else
-                {
-                    onComplete?.Invoke("");
-                }
-            }
-            catch (Exception e)
-            {
-                UnityEngine.Debug.LogError($"[InferencePoseClient] Error processing texture directly: {e.Message}");
-                Destroy(eyeTexture);
-                onComplete?.Invoke("");
-            }
-            EndTiming("CaptureAndEncodeImageAsync_Internal");
-        }
-
-        /// <summary>
-        /// Collects the texture from the specified eye using OpenVR
-        /// </summary>
-        private Texture2D CollectTextureFromEye(EVREye eye)
-        {
-            StartTiming("CollectTextureFromEye_Internal");
-
-            uint width = 0, height = 0;
-            // Get VR dimensions (cached to avoid repeated OpenVR calls)
-            if (!vrDimensionsCached)
-            {
-                OpenVR.System.GetRecommendedRenderTargetSize(ref cachedVRWidth, ref cachedVRHeight);
-                vrDimensionsCached = true;
-                UnityEngine.Debug.Log($"[InferencePoseClient] Cached VR dimensions: {cachedVRWidth}x{cachedVRHeight}");
-            }
-
-            width = cachedVRWidth;
-            height = cachedVRHeight;
-
-
-            // Get texture from pool with correct dimensions (fixes dimension mismatch warnings)
-            var tex = GetTexture2DFromPool((int)width, (int)height, TextureFormat.RGBA32, true);
-            var nativeTex = System.IntPtr.Zero;
-
-            StartTiming("GetMirrorTextureD3D11");
-            var status = OpenVR.Compositor.GetMirrorTextureD3D11(eye, tex.GetNativeTexturePtr(), ref nativeTex);
-            EndTiming("GetMirrorTextureD3D11");
-
-            if (status == EVRCompositorError.None)
-            {
-                try
-                {
-                    StartTiming("CreateExternalTexture");
-                    tex = Texture2D.CreateExternalTexture((int)width, (int)height, TextureFormat.RGBA32, true, true, nativeTex);
-                    EndTiming("CreateExternalTexture");
-                }
-                catch (System.Exception e)
-                {
-                    UnityEngine.Debug.LogError($"[InferencePoseClient] Error creating external texture: {e.Message}");
-                    return null;
-                }
-            }
-            else
-            {
-                UnityEngine.Debug.LogError($"[InferencePoseClient] Error collecting eye texture: {status}");
-                return null;
-            }
-
-            EndTiming("CollectTextureFromEye_Internal");
-            return tex;
-        }
-
-        /// <summary>
-        /// Gets or creates a RenderTexture from the pool with the specified dimensions and format
-        /// </summary>
-        private RenderTexture GetRenderTextureFromPool(int width, int height, RenderTextureFormat format = RenderTextureFormat.ARGB32, bool enableRandomWrite = true)
-        {
-            StartTiming("GetRenderTextureFromPool");
-
-            // Create a unique key for this texture configuration
-            string key = $"{width}x{height}_{format}_{enableRandomWrite}";
-
-            // Check if we have this texture in the pool
-            if (renderTexturePool.TryGetValue(key, out RenderTexture rt) && rt != null)
-            {
-                // Found a pooled texture, return it
-                EndTiming("GetRenderTextureFromPool");
-                return rt;
-            }
-
-            // No suitable texture in pool, create a new one
-            rt = new RenderTexture(width, height, 0, format, RenderTextureReadWrite.Linear);
-            rt.enableRandomWrite = enableRandomWrite;
-            rt.Create();
-
-            // Add to pool
-            renderTexturePool[key] = rt;
-
-            EndTiming("GetRenderTextureFromPool");
-            return rt;
-        }
-
-        /// <summary>
-        /// Gets or creates a RenderTexture from the pool with the specified dimensions (legacy method for backward compatibility)
-        /// </summary>
-        private RenderTexture GetSourceRenderTexture(int width, int height)
-        {
-            lastTextureWidth = width;
-            lastTextureHeight = height;
-            return GetRenderTextureFromPool(width, height);
-        }
-
-        /// <summary>
-        /// Gets or creates an output RenderTexture from the pool with the specified dimensions
-        /// </summary>
-        private RenderTexture GetOutputRenderTexture(int width, int height)
-        {
-            lastOutputWidth = width;
-            lastOutputHeight = height;
-            return GetRenderTextureFromPool(width, height);
-        }
-
-        /// <summary>
-        /// Gets or creates a Texture2D from the pool with the specified dimensions and format
-        /// </summary>
-        private Texture2D GetTexture2DFromPool(int width, int height, TextureFormat format = TextureFormat.RGB24, bool mipChain = false)
-        {
-            StartTiming("GetTexture2DFromPool");
-
-            // Create a unique key for this texture configuration
-            string key = $"{width}x{height}_{format}_{mipChain}";
-
-            // Check if we have this texture in the pool
-            if (texture2DPool.TryGetValue(key, out Texture2D tex) && tex != null)
-            {
-                // Found a pooled texture, return it
-                EndTiming("GetTexture2DFromPool");
-                return tex;
-            }
-
-            // No suitable texture in pool, create a new one
-            tex = new Texture2D(width, height, format, mipChain);
-
-            // Add to pool
-            texture2DPool[key] = tex;
-
-            EndTiming("GetTexture2DFromPool");
-            return tex;
-        }
-
-        /// <summary>
-        /// Gets or creates a result Texture2D from the pool with the specified dimensions (legacy method for backward compatibility)
-        /// </summary>
-        private Texture2D GetResultTexture(int width, int height)
-        {
-            return GetTexture2DFromPool(width, height, TextureFormat.RGB24, false);
-        }
-
-        /// <summary>
         /// Gets or creates a ComputeBuffer from the pool with the specified size
         /// </summary>
         private ComputeBuffer GetComputeBufferFromPool(int size, int stride)
@@ -1399,659 +968,6 @@ namespace CLOVR.IPCClient
             return buffer;
         }
 
-        /// <summary>
-        /// Process texture using one-pass GPU processing with compute shader
-        /// This is a fully asynchronous implementation using coroutines with no blocking wait
-        /// Optimized to minimize CPU-GPU transfers and avoid texture creation/destruction
-        /// </summary>
-        private IEnumerator ProcessTextureWithOnePassGPUAsync(Texture2D texIn, Action<byte[]> onComplete)
-        {
-            StartTiming("ProcessTextureWithOnePassGPUAsync");
-            try
-            {
-                // Calculate output dimensions based on compression settings
-                int finalWidth = texIn.width;
-                int finalHeight = texIn.height;
-                bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
-
-                if (needsResize)
-                {
-                    finalWidth = imageWidth;
-                    finalHeight = imageHeight;
-                }
-
-                // Get or create a render texture for output
-                RenderTexture outputRT = GetRenderTextureFromPool(finalWidth, finalHeight);
-
-                // Create a compute buffer to receive the encoded data
-                // Each pixel is packed into a single uint (RGB)
-                ComputeBuffer encodedBuffer = GetComputeBufferFromPool(finalWidth * finalHeight, sizeof(uint));
-
-                // Find the appropriate kernel
-                int kernelIndex = flipTextureShader.FindKernel("FlipResizeAndConvert");
-
-                // Set compute shader parameters
-                flipTextureShader.SetTexture(kernelIndex, "InputTexture", texIn);
-                flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
-                flipTextureShader.SetBuffer(kernelIndex, "EncodedBuffer", encodedBuffer);
-                flipTextureShader.SetInt("InputWidth", texIn.width);
-                flipTextureShader.SetInt("InputHeight", texIn.height);
-                flipTextureShader.SetInt("OutputWidth", finalWidth);
-                flipTextureShader.SetInt("OutputHeight", finalHeight);
-                flipTextureShader.SetFloat("CompressionQuality", jpgQuality / 100f); // Convert 0-100 to 0-1 range
-
-                // Calculate thread groups (8x8 threads per group)
-                int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
-                int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
-
-                // Dispatch the compute shader
-                flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
-
-                // Request async readback of the encoded buffer
-                // This avoids the expensive texture readback and JPG encoding
-                AsyncGPUReadback.Request(encodedBuffer, (AsyncGPUReadbackRequest request) =>
-                {
-                    try
-                    {
-                        if (request.hasError)
-                        {
-                            UnityEngine.Debug.LogError("[InferencePoseClient] GPU readback error");
-                            onComplete?.Invoke(null);
-                            return;
-                        }
-
-                        // Get the packed RGB data
-                        NativeArray<uint> packedData = request.GetData<uint>();
-
-                        try
-                        {
-                            // Create a texture
-                            Texture2D resultTexture = new Texture2D(finalWidth, finalHeight, TextureFormat.RGB24, false);
-
-                            // Unpack the RGB data
-                            Color32[] colors = new Color32[packedData.Length];
-                            for (int i = 0; i < packedData.Length; i++)
-                            {
-                                uint packed = packedData[i];
-                                byte r = (byte)((packed >> 16) & 0xFF);
-                                byte g = (byte)((packed >> 8) & 0xFF);
-                                byte b = (byte)(packed & 0xFF);
-                                colors[i] = new Color32(r, g, b, 255);
-                            }
-
-                            // Set the pixels
-                            resultTexture.SetPixels32(colors);
-                            resultTexture.Apply(false);
-
-                            // Encode to JPG
-                            byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
-
-                            // Clean up
-                            UnityEngine.Object.Destroy(resultTexture);
-
-                            // Return the result
-                            onComplete?.Invoke(jpgData);
-                        }
-                        catch (Exception e)
-                        {
-                            UnityEngine.Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
-                            onComplete?.Invoke(null);
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        UnityEngine.Debug.LogError($"[InferencePoseClient] Error processing buffer: {e.Message}");
-                        onComplete?.Invoke(null);
-                    }
-                });
-            }
-            catch (Exception e)
-            {
-                UnityEngine.Debug.LogError($"[InferencePoseClient] Error in GPU processing: {e.Message}");
-                onComplete?.Invoke(null);
-            }
-
-            // No need to wait for completion - the callback will handle everything
-            EndTiming("ProcessTextureWithOnePassGPUAsync");
-            yield break;
-        }
-
-        /// <summary>
-        /// Process texture using AsyncGPUReadback for efficient texture processing
-        /// This is a fully asynchronous implementation using coroutines with no blocking wait
-        /// Optimized to reuse textures and minimize CPU-GPU transfers
-        /// </summary>
-        private IEnumerator ProcessTextureWithGPUReadbackAsync(Texture2D texIn, Action<byte[]> onComplete)
-        {
-            // Use the new one-pass GPU method if compute shader is available
-            if (flipTextureShader != null)
-            {
-                yield return StartCoroutine(ProcessTextureWithOnePassGPUAsync(texIn, onComplete));
-                yield break;
-            }
-
-            // Fall back to the original method if compute shader is not available
-            StartTiming("ProcessTextureWithGPUReadbackAsync_Internal");
-            try
-            {
-                // Get or create a render texture from the pool
-                RenderTexture source = GetRenderTextureFromPool(texIn.width, texIn.height);
-
-                // Blit the input texture to the source render texture
-                Graphics.Blit(texIn, source);
-
-                // Calculate output dimensions based on compression settings
-                int finalWidth = texIn.width;
-                int finalHeight = texIn.height;
-                bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
-
-                if (needsResize)
-                {
-                    finalWidth = imageWidth;
-                    finalHeight = imageHeight;
-                }
-
-                // Request the readback directly from the source texture
-                // Pass the dimensions to the callback
-                AsyncGPUReadback.Request(source, 0, (AsyncGPUReadbackRequest request) =>
-                {
-                    try
-                    {
-                        OnCompleteReadbackOptimized(request, texIn.width, texIn.height, finalWidth, finalHeight, onComplete);
-                    }
-                    catch (Exception e)
-                    {
-                        UnityEngine.Debug.LogError($"[InferencePoseClient] Error in GPU readback callback: {e.Message}");
-                        onComplete?.Invoke(null);
-                    }
-                });
-            }
-            catch (Exception e)
-            {
-                UnityEngine.Debug.LogError($"[InferencePoseClient] Error in GPU readback: {e.Message}");
-                onComplete?.Invoke(null);
-            }
-
-            // No need to wait for completion - the callback will handle everything
-            EndTiming("ProcessTextureWithGPUReadbackAsync_Internal");
-            yield break;
-        }
-
-        /// <summary>
-        /// Optimized callback for when the GPU readback is complete
-        /// Uses texture pooling and minimizes CPU-GPU transfers
-        /// </summary>
-        private void OnCompleteReadbackOptimized(AsyncGPUReadbackRequest request, int originalWidth, int originalHeight, int finalWidth, int finalHeight, Action<byte[]> onComplete)
-        {
-            StartTiming("OnCompleteReadbackOptimized");
-            if (request.hasError)
-            {
-                UnityEngine.Debug.LogError("[InferencePoseClient] GPU readback error");
-                onComplete?.Invoke(null);
-                EndTiming("OnCompleteReadbackOptimized");
-                return;
-            }
-
-            try
-            {
-                // Use GPU-based processing if compute shader is available (preferred path)
-                if (flipTextureShader != null)
-                {
-                    // Get a pooled output render texture
-                    RenderTexture outputRT = GetOutputRenderTexture(finalWidth, finalHeight);
-
-                    // Create a temporary texture to hold the original data directly from the request
-                    // This is more efficient than creating a new Texture2D and copying data
-                    // Using RGBA32 format consistently throughout the pipeline
-                    Texture2D tempTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false, true);
-
-                    // Copy the data from request directly
-                    tempTexture.LoadRawTextureData(request.GetData<byte>());
-                    tempTexture.Apply(false);
-
-                    // Choose kernel based on whether we need to resize
-                    bool needsResize = originalWidth != finalWidth || originalHeight != finalHeight;
-                    int kernelIndex = needsResize ?
-                        flipTextureShader.FindKernel("FlipAndResize") :
-                        flipTextureShader.FindKernel("FlipVertical");
-
-                    // Set compute shader parameters
-                    flipTextureShader.SetTexture(kernelIndex, "InputTexture", tempTexture);
-                    flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
-                    flipTextureShader.SetInt("InputWidth", originalWidth);
-                    flipTextureShader.SetInt("InputHeight", originalHeight);
-                    flipTextureShader.SetInt("OutputWidth", finalWidth);
-                    flipTextureShader.SetInt("OutputHeight", finalHeight);
-
-                    // Calculate thread groups (8x8 threads per group)
-                    int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
-                    int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
-
-                    // Dispatch the compute shader
-                    flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
-
-                    // Get or create a pooled result texture
-                    // This uses RGB24 format (3 channels) for server compatibility
-                    Texture2D resultTexture = GetResultTexture(finalWidth, finalHeight);
-
-                    // Read pixels from the render texture
-                    RenderTexture.active = outputRT;
-                    resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
-                    resultTexture.Apply(false);
-
-                    // Encode to JPG
-                    byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
-
-                    // Clean up temporary resources
-                    RenderTexture.active = null;
-                    Destroy(tempTexture);
-
-                    // Pass the JPG data
-                    onComplete?.Invoke(jpgData);
-                }
-                else
-                {
-                    // Fallback to CPU-based processing when compute shader is not available
-                    // Create a temporary texture to hold the original data
-                    // Using RGBA32 for the initial texture to match the GPU readback format
-                    Texture2D tempTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
-
-                    // Copy the data from request
-                    tempTexture.LoadRawTextureData(request.GetData<byte>());
-                    tempTexture.Apply(false);
-
-                    // Check if we need to resize
-                    bool needsResize = originalWidth != finalWidth || originalHeight != finalHeight;
-
-                    if (needsResize)
-                    {
-                        // Get a pooled render texture for resizing
-                        RenderTexture rt = GetOutputRenderTexture(finalWidth, finalHeight);
-
-                        // Flip the texture vertically
-                        FlipTextureVertically(tempTexture);
-
-                        // Blit to resize
-                        Graphics.Blit(tempTexture, rt);
-
-                        // Get or create a pooled result texture
-                        // This uses RGB24 format (3 channels) for server compatibility
-                        Texture2D resultTexture = GetResultTexture(finalWidth, finalHeight);
-
-                        // Read pixels from the render texture
-                        RenderTexture.active = rt;
-                        resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
-                        resultTexture.Apply(false);
-
-                        // Encode to JPG
-                        byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
-
-                        // Clean up temporary resources
-                        RenderTexture.active = null;
-                        Destroy(tempTexture);
-
-                        // Pass the JPG data
-                        onComplete?.Invoke(jpgData);
-                    }
-                    else
-                    {
-                        // No compression - just flip
-                        FlipTextureVertically(tempTexture);
-
-                        // Encode to JPG
-                        byte[] jpgData = tempTexture.EncodeToJPG(jpgQuality);
-
-                        // Clean up
-                        Destroy(tempTexture);
-
-                        // Pass the JPG data
-                        onComplete?.Invoke(jpgData);
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                UnityEngine.Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
-                onComplete?.Invoke(null);
-            }
-            EndTiming("OnCompleteReadbackOptimized");
-        }
-
-        /// <summary>
-        /// Legacy synchronous method for backward compatibility
-        /// Updated to use the optimized implementation
-        /// </summary>
-        private byte[] ProcessTextureWithGPUReadback(Texture2D texIn)
-        {
-            StartTiming("ProcessTextureWithGPUReadback");
-            if (!SystemInfo.supportsAsyncGPUReadback)
-            {
-                UnityEngine.Debug.LogWarning("[InferencePoseClient] AsyncGPUReadback not supported on this platform. Using direct processing.");
-                EndTiming("ProcessTextureWithGPUReadback");
-                return ProcessTextureDirectly(texIn);
-            }
-
-            // Create a TaskCompletionSource to wait for the async operation
-            var completionSource = new TaskCompletionSource<byte[]>();
-
-            // Calculate output dimensions based on compression settings
-            int finalWidth = texIn.width;
-            int finalHeight = texIn.height;
-            bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
-
-            if (needsResize)
-            {
-                finalWidth = imageWidth;
-                finalHeight = imageHeight;
-            }
-
-            // Get or create a render texture from the pool
-            RenderTexture source = GetSourceRenderTexture(texIn.width, texIn.height);
-
-            // Blit the input texture to the source render texture
-            Graphics.Blit(texIn, source);
-
-            // Request the readback using the optimized implementation
-            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(source, 0, (AsyncGPUReadbackRequest req) =>
-            {
-                OnCompleteReadbackOptimized(req, texIn.width, texIn.height, finalWidth, finalHeight, (bytes) =>
-                {
-                    completionSource.SetResult(bytes);
-                });
-            });
-
-            // Wait for the result with a timeout
-            if (completionSource.Task.Wait(1000))
-            {
-                EndTiming("ProcessTextureWithGPUReadback");
-                return completionSource.Task.Result;
-            }
-            else
-            {
-                UnityEngine.Debug.LogWarning("[InferencePoseClient] GPU readback timed out or had an error");
-                EndTiming("ProcessTextureWithGPUReadback");
-                return null;
-            }
-        }
-
-        /// <summary>
-        /// Original callback for when the GPU readback is complete (kept for backward compatibility)
-        /// </summary>
-        private void OnCompleteReadback(AsyncGPUReadbackRequest request, int originalWidth, int originalHeight, Action<byte[]> onComplete)
-        {
-            StartTiming("OnCompleteReadback");
-            if (request.hasError)
-            {
-                UnityEngine.Debug.LogError("[InferencePoseClient] GPU readback error");
-                onComplete?.Invoke(null);
-                EndTiming("OnCompleteReadback");
-                return;
-            }
-
-            try
-            {
-                // Apply compression if enabled
-                int finalWidth = originalWidth;
-                int finalHeight = originalHeight;
-                bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
-
-                if (needsResize)
-                {
-                    finalWidth = imageWidth;
-                    finalHeight = imageHeight;
-                }
-
-                // Create a temporary texture to hold the original data
-                // Using RGBA32 for the initial texture to match the GPU readback format
-                Texture2D originalTexture = new Texture2D(request.width, request.height, TextureFormat.RGBA32, false);
-
-                // Copy the data from request
-                for (var i = 0; i < request.layerCount; i++)
-                    originalTexture.SetPixels32(request.GetData<Color32>(i).ToArray(), i);
-
-                originalTexture.Apply();
-
-                // Use GPU-based processing if compute shader is available
-                if (flipTextureShader != null)
-                {
-                    // Create output render texture
-                    RenderTexture outputRT = RenderTexture.GetTemporary(finalWidth, finalHeight, 0, RenderTextureFormat.ARGB32);
-                    outputRT.enableRandomWrite = true;
-                    outputRT.Create();
-
-                    // Choose kernel based on whether we need to resize
-                    int kernelIndex = needsResize ?
-                        flipTextureShader.FindKernel("FlipAndResize") :
-                        flipTextureShader.FindKernel("FlipVertical");
-
-                    // Set compute shader parameters
-                    flipTextureShader.SetTexture(kernelIndex, "InputTexture", originalTexture);
-                    flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
-                    flipTextureShader.SetInt("InputWidth", originalWidth);
-                    flipTextureShader.SetInt("InputHeight", originalHeight);
-                    flipTextureShader.SetInt("OutputWidth", finalWidth);
-                    flipTextureShader.SetInt("OutputHeight", finalHeight);
-
-                    // Calculate thread groups (8x8 threads per group)
-                    int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
-                    int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
-
-                    // Dispatch the compute shader
-                    flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
-
-                    // Create the final texture at the desired size
-                    Texture2D resultTexture = new Texture2D(finalWidth, finalHeight, TextureFormat.RGB24, false);
-                    RenderTexture.active = outputRT;
-                    resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
-                    resultTexture.Apply(false);
-
-                    // Encode to JPG instead of raw data
-                    byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
-
-                    // Clean up
-                    RenderTexture.active = null;
-                    RenderTexture.ReleaseTemporary(outputRT);
-                    Destroy(originalTexture);
-                    Destroy(resultTexture);
-
-                    // Pass the JPG data
-                    onComplete?.Invoke(jpgData);
-                }
-                else
-                {
-                    // Fallback to CPU-based processing
-                    if (needsResize)
-                    {
-                        // Create a temporary RenderTexture for resizing
-                        RenderTexture rt = RenderTexture.GetTemporary(finalWidth, finalHeight, 0, RenderTextureFormat.ARGB32);
-
-                        // Flip the texture vertically
-                        FlipTextureVertically(originalTexture);
-
-                        // Blit to resize
-                        Graphics.Blit(originalTexture, rt);
-
-                        // Create the final texture at the desired size
-                        Texture2D resizedTexture = new Texture2D(finalWidth, finalHeight, TextureFormat.RGB24, false);
-                        RenderTexture.active = rt;
-                        resizedTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
-                        resizedTexture.Apply(false);
-
-                        // Encode to JPG instead of raw data
-                        byte[] jpgData = resizedTexture.EncodeToJPG(jpgQuality);
-
-                        // Clean up
-                        RenderTexture.active = null;
-                        RenderTexture.ReleaseTemporary(rt);
-                        Destroy(originalTexture);
-                        Destroy(resizedTexture);
-
-                        // Pass the JPG data
-                        onComplete?.Invoke(jpgData);
-                    }
-                    else
-                    {
-                        // No compression - just flip
-                        FlipTextureVertically(originalTexture);
-
-                        // Encode to JPG instead of raw data
-                        byte[] jpgData = originalTexture.EncodeToJPG(jpgQuality);
-
-                        // Clean up
-                        Destroy(originalTexture);
-
-                        // Pass the JPG data
-                        onComplete?.Invoke(jpgData);
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                UnityEngine.Debug.LogError($"[InferencePoseClient] Error processing texture: {e.Message}");
-            }
-            EndTiming("OnCompleteReadback");
-        }
-
-        /// <summary>
-        /// Process texture directly without AsyncGPUReadback
-        /// Optimized to reuse textures when possible
-        /// </summary>
-        private byte[] ProcessTextureDirectly(Texture2D texIn)
-        {
-            StartTiming("ProcessTextureDirectly");
-            try
-            {
-                // Get or create a render texture from the pool
-                RenderTexture source = GetSourceRenderTexture(texIn.width, texIn.height);
-
-                // Blit the input texture to the source render texture
-                Graphics.Blit(texIn, source);
-
-                // Apply compression if enabled
-                int finalWidth = texIn.width;
-                int finalHeight = texIn.height;
-                bool needsResize = enableTextureCompression && imageWidth > 0 && imageHeight > 0;
-
-                if (needsResize)
-                {
-                    finalWidth = imageWidth;
-                    finalHeight = imageHeight;
-                }
-
-                // Get or create an output render texture from the pool
-                RenderTexture outputRT = GetOutputRenderTexture(finalWidth, finalHeight);
-
-                // Use compute shader for flipping and resizing if available
-                if (flipTextureShader != null)
-                {
-                    // Choose kernel based on whether we need to resize
-                    int kernelIndex = needsResize ?
-                        flipTextureShader.FindKernel("FlipAndResize") :
-                        flipTextureShader.FindKernel("FlipVertical");
-
-                    // Set compute shader parameters
-                    flipTextureShader.SetTexture(kernelIndex, "InputTexture", source);
-                    flipTextureShader.SetTexture(kernelIndex, "OutputTexture", outputRT);
-                    flipTextureShader.SetInt("InputWidth", texIn.width);
-                    flipTextureShader.SetInt("InputHeight", texIn.height);
-                    flipTextureShader.SetInt("OutputWidth", finalWidth);
-                    flipTextureShader.SetInt("OutputHeight", finalHeight);
-
-                    // Calculate thread groups (8x8 threads per group)
-                    int threadGroupsX = Mathf.CeilToInt(finalWidth / 8.0f);
-                    int threadGroupsY = Mathf.CeilToInt(finalHeight / 8.0f);
-
-                    // Dispatch the compute shader
-                    flipTextureShader.Dispatch(kernelIndex, threadGroupsX, threadGroupsY, 1);
-                }
-                else
-                {
-                    // CPU fallback path if compute shader is not available
-                    // Blit to resize
-                    Graphics.Blit(source, outputRT);
-
-                    // Get a pooled texture for CPU flipping
-                    Texture2D tempTexture = GetResultTexture(finalWidth, finalHeight);
-                    RenderTexture.active = outputRT;
-                    tempTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
-                    tempTexture.Apply(false);
-
-                    // Flip the texture vertically using CPU method
-                    FlipTextureVertically(tempTexture);
-
-                    // Copy back to output render texture
-                    Graphics.Blit(tempTexture, outputRT);
-                }
-
-
-                // Get or create a result texture from the pool
-                Texture2D resultTexture = GetResultTexture(finalWidth, finalHeight);
-
-                // Read pixels from the output render texture
-                RenderTexture.active = needsResize ? outputRT : source;
-                resultTexture.ReadPixels(new Rect(0, 0, finalWidth, finalHeight), 0, 0);
-                resultTexture.Apply(false);
-
-                // Encode to JPG instead of raw data
-                byte[] jpgData = resultTexture.EncodeToJPG(jpgQuality);
-
-                // Reset render texture active
-                RenderTexture.active = null;
-
-                EndTiming("ProcessTextureDirectly");
-                return jpgData;
-            }
-            catch (Exception e)
-            {
-                UnityEngine.Debug.LogError($"[InferencePoseClient] Error in direct texture processing: {e.Message}");
-                EndTiming("ProcessTextureDirectly");
-                return null;
-            }
-        }
-
-        /// <summary>
-        /// Flips a texture vertically (top to bottom), equivalent to Python's Image.transpose(Image.FLIP_TOP_BOTTOM)
-        /// </summary>
-        private void FlipTextureVertically(Texture2D texture)
-        {
-            StartTiming("FlipTextureVertically");
-            // Fallback to CPU-based flipping (optimized version)
-            Color32[] pixels = texture.GetPixels32();
-            int width = texture.width;
-            int height = texture.height;
-            int halfHeight = height / 2;
-
-            // Only iterate through half the height, swapping top and bottom pixels in-place
-            for (int y = 0; y < halfHeight; y++)
-            {
-                int topRowStart = y * width;
-                int bottomRowStart = (height - y - 1) * width;
-
-                for (int x = 0; x < width; x++)
-                {
-                    Color32 temp = pixels[topRowStart + x];
-                    pixels[topRowStart + x] = pixels[bottomRowStart + x];
-                    pixels[bottomRowStart + x] = temp;
-                }
-            }
-
-            texture.SetPixels32(pixels);
-            texture.Apply(false); // false = don't make texture readable again (optimization)
-            EndTiming("FlipTextureVertically");
-        }
-
-        private void StoreControllerInputValues(float leftIndex, float rightIndex, float leftHand, float rightHand,
-                                              float leftThumbX, float leftThumbY, float rightThumbX, float rightThumbY)
-        {
-            leftIndexTrigger = leftIndex;
-            rightIndexTrigger = rightIndex;
-            leftHandTrigger = leftHand;
-            rightHandTrigger = rightHand;
-            leftThumbstickX = leftThumbX;
-            leftThumbstickY = leftThumbY;
-            rightThumbstickX = rightThumbX;
-            rightThumbstickY = rightThumbY;
-        }
 
         private void ApplyAction(float[] action)
         {
@@ -2119,7 +1035,7 @@ namespace CLOVR.IPCClient
         public void StartConnection()
         {
             shouldReconnect = true;
-            if (!isConnected)
+            if (!isInferenceConnected)
             {
                 Task.Run(() => ConnectToServer());
             }
@@ -2243,6 +1159,14 @@ namespace CLOVR.IPCClient
         }
 
         [Serializable]
+        private class SiraData
+        {
+            public string @event;
+            public long time;
+            public string status;
+        }
+
+        [Serializable]
         private class ActionData
         {
             public float songStart;
@@ -2323,7 +1247,7 @@ namespace CLOVR.IPCClient
         /// <param name="enabled">Whether to enable or disable the component</param>
         private void SendToggleCommand(string componentType, bool enabled)
         {
-            if (!isConnected)
+            if (!isInferenceConnected)
             {
                 UnityEngine.Debug.LogWarning($"Cannot send toggle command - not connected to server");
                 return;
@@ -2359,9 +1283,9 @@ namespace CLOVR.IPCClient
 
                 lock (lockObject)
                 {
-                    if (isConnected && stream != null)
+                    if (isInferenceConnected && inferenceStream != null)
                     {
-                        stream.Write(data, 0, data.Length);
+                        inferenceStream.Write(data, 0, data.Length);
                         UnityEngine.Debug.Log($"Sent toggle command: {componentType} = {enabled}");
                     }
                 }
