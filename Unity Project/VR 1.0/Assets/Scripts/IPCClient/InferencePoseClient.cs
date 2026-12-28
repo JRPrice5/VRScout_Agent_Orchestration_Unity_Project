@@ -857,7 +857,7 @@ namespace CLOVR.IPCClient
                 }
                 else if (actionData != null && actionData.song_start != null)
                 {
-                    songStart = song_start;
+                    songStart = actionData.song_start;
                     clientTimestep = 0;
                 }
             }
