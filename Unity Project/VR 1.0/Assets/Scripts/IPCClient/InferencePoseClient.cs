@@ -876,6 +876,7 @@ namespace CLOVR.IPCClient
                         latestTimestepInQueue = int.MinValue;
                     }
                 }
+            }
             catch (Exception e)
             {
                 UnityEngine.Debug.LogError($"Error processing message: {e.Message}");
