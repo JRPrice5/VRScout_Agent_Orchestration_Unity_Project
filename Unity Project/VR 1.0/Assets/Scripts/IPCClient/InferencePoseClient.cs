@@ -22,7 +22,7 @@ namespace CLOVR.IPCClient
     /// </summary>
     public class InferencePoseClient : MonoBehaviour
     {
-        private double songStart;
+        private double songStart = -1;
         private double lastDuration = 0.033;
         private double inferenceDuration;
         private long inferenceCount;
@@ -547,7 +547,7 @@ namespace CLOVR.IPCClient
         private void Update()
         {
             StartTiming("Update_Total");
-            if (songStart)
+            if (songStart != -1)
             {
                 bool actionApplied = false;
                 lock (lockObject)
@@ -859,8 +859,23 @@ namespace CLOVR.IPCClient
                 {
                     songStart = actionData.songStart;
                     clientTimestep = 0;
+
+                    // Clear stored pose values
+                    latestHmdPosition = Vector3.zero;
+                    latestHmdRotation = Quaternion.identity;
+                    latestLeftControllerPosition = Vector3.zero;
+                    latestLeftControllerRotation = Quaternion.identity;
+                    latestRightControllerPosition = Vector3.zero;
+                    latestRightControllerRotation = Quaternion.identity;
+                    useLatestPoseValues = false;
+
+                    // Clear action queue
+                    lock (lockObject)
+                    {
+                        actionQueue.Clear();
+                        latestTimestepInQueue = int.MinValue;
+                    }
                 }
-            }
             catch (Exception e)
             {
                 UnityEngine.Debug.LogError($"Error processing message: {e.Message}");
