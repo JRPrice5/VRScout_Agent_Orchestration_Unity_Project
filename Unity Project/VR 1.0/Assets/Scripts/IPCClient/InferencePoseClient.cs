@@ -22,6 +22,7 @@ namespace CLOVR.IPCClient
     /// </summary>
     public class InferencePoseClient : MonoBehaviour
     {
+        private double songStart;
         private double lastDuration = 0.033;
         private double inferenceDuration;
         private long inferenceCount;
@@ -546,64 +547,67 @@ namespace CLOVR.IPCClient
         private void Update()
         {
             StartTiming("Update_Total");
-            bool actionApplied = false;
-            lock (lockObject)
+            if (songStart)
             {
-                // Apply the latest available action (highest timestep) using tracked max
-                if (actionQueue.Count > 0 && latestTimestepInQueue != int.MinValue)
+                bool actionApplied = false;
+                lock (lockObject)
                 {
-                    int latestTimestep = latestTimestepInQueue;
-
-                    ApplyAction(actionQueue[latestTimestep].Item1);
-
-                    // Only the compact pose format can carry a trailing inference time.
-                    // In the full format, action[21] is the XR origin's X coordinate.
-                    double obstacleTime = actionQueue[latestTimestep].Item2;
-                    if (obstacleTime != -1)
+                    // Apply the latest available action (highest timestep) using tracked max
+                    if (actionQueue.Count > 0 && latestTimestepInQueue != int.MinValue)
                     {
-                        DateTimeOffset py = DateTimeOffset.FromUnixTimeMilliseconds((long)(obstacleTime * 1000));
-                        TimeSpan diff = DateTimeOffset.UtcNow - py;
-                        double duration = diff.TotalSeconds;
-                        if (duration >= 0 && !double.IsInfinity(duration))
+                        int latestTimestep = latestTimestepInQueue;
+
+                        ApplyAction(actionQueue[latestTimestep].Item1);
+
+                        // Only the compact pose format can carry a trailing inference time.
+                        // In the full format, action[21] is the XR origin's X coordinate.
+                        double obstacleTime = actionQueue[latestTimestep].Item2;
+                        if (obstacleTime != -1)
                         {
-                            lastDuration = duration;
-                            inferenceDuration += duration;
-                            inferenceCount += 1;
+                            DateTimeOffset py = DateTimeOffset.FromUnixTimeMilliseconds((long)(obstacleTime * 1000));
+                            TimeSpan diff = DateTimeOffset.UtcNow - py;
+                            double duration = diff.TotalSeconds;
+                            if (duration >= 0 && !double.IsInfinity(duration))
+                            {
+                                lastDuration = duration;
+                                inferenceDuration += duration;
+                                inferenceCount += 1;
+                            }
                         }
+
+                        UnityEngine.Debug.Log($"Applied latest action for timestep {latestTimestep}");
+
+                        // Drop all queued (older) actions as they are now stale
+                        actionQueue.Clear();
+                        latestTimestepInQueue = int.MinValue;
+
+                        // Advance client timestep to one past the applied action
+                        clientTimestep = latestTimestep + 1;
+                        // Flag that we applied an action this update
+                        actionApplied = true;
+                        actionReceived = true;
                     }
-
-                    UnityEngine.Debug.Log($"Applied latest action for timestep {latestTimestep}");
-
-                    // Drop all queued (older) actions as they are now stale
-                    actionQueue.Clear();
-                    latestTimestepInQueue = int.MinValue;
-
-                    // Advance client timestep to one past the applied action
-                    clientTimestep = latestTimestep + 1;
-                    // Flag that we applied an action this update
-                    actionApplied = true;
-                    actionReceived = true;
                 }
-            }
 
-            if (isConnected)
-            {
-                // If autoStop is enabled, set isConnected to false to stop sending state
-                if (autoStop && actionReceived)
+                if (isConnected)
                 {
-                    shouldReconnect = false;
-                    isConnected = false;
-                    actionReceived = false;
-                    WriteInferenceStats();
-                }
-                // Use either synchronous or asynchronous processing based on settings
-                if (useAsyncProcessing)
-                {
-                    StartCoroutine(SendStateToServerAsync());
-                }
-                else
-                {
-                    SendStateToServer();
+                    // If autoStop is enabled, set isConnected to false to stop sending state
+                    if (autoStop && actionReceived)
+                    {
+                        shouldReconnect = false;
+                        isConnected = false;
+                        actionReceived = false;
+                        WriteInferenceStats();
+                    }
+                    // Use either synchronous or asynchronous processing based on settings
+                    if (useAsyncProcessing)
+                    {
+                        StartCoroutine(SendStateToServerAsync());
+                    }
+                    else
+                    {
+                        SendStateToServer();
+                    }
                 }
             }
             EndTiming("Update_Total");
@@ -850,6 +854,11 @@ namespace CLOVR.IPCClient
                             actionQueue.Remove(oldestTimestep); // TODO: see if we can use more efficient removal
                         }
                     }
+                }
+                else if (actionData != null && actionData.song_start != null)
+                {
+                    songStart = song_start;
+                    clientTimestep = 0;
                 }
             }
             catch (Exception e)
@@ -2220,6 +2229,7 @@ namespace CLOVR.IPCClient
         [Serializable]
         private class ActionData
         {
+            public float songStart;
             public float[] action;
             public double obstacle_time;
             public int timestep;
