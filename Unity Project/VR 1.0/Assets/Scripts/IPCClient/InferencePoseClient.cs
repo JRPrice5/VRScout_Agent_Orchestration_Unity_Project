@@ -342,15 +342,7 @@ namespace CLOVR.IPCClient
                     actionReceived = false;
                     WriteInferenceStats();
                 }
-                // Use either synchronous or asynchronous processing based on settings
-                if (useAsyncProcessing)
-                {
-                    StartCoroutine(SendStateToServerAsync());
-                }
-                else
-                {
-                    SendStateToServer();
-                }
+                SendStateToServer();
             }
             EndTiming("Update_Total");
         }
@@ -503,7 +495,7 @@ namespace CLOVR.IPCClient
                     messageBuilder.Append(data);
 
                     // Process complete messages
-                    ProcessBuffer(messageBuilder, messageType = "event");
+                    ProcessBuffer(messageBuilder);
                 }
                 catch (Exception e)
                 {
@@ -557,7 +549,7 @@ namespace CLOVR.IPCClient
                     messageBuilder.Append(data);
 
                     // Process complete messages
-                    ProcessBuffer(messageBuilder, messageType = "inference");
+                    ProcessBuffer(messageBuilder);
                 }
                 catch (Exception e)
                 {
@@ -580,7 +572,7 @@ namespace CLOVR.IPCClient
             EndTiming("ReceiveData_Total");
         }
 
-        private void ProcessBuffer(StringBuilder buffer, String messageType)
+        private void ProcessBuffer(StringBuilder buffer)
         {
             string bufferStr = buffer.ToString();
             int endIndex;
@@ -596,60 +588,57 @@ namespace CLOVR.IPCClient
                 bufferStr = buffer.ToString();
 
                 // Process the message
-                ProcessMessage(message, messageType);
+                ProcessMessage(message);
             }
         }
 
-        private void ProcessMessage(string message, string messageType)
+        private void ProcessMessage(string message)
         {
             StartTiming("ProcessMessage");
             try
             {
-                if (messageType == "action")
+                // Parse the JSON message
+                ActionData actionData = JsonUtility.FromJson<ActionData>(message);
+
+                if (actionData != null && actionData.action != null)
                 {
-                    // Parse the JSON message
-                    ActionData actionData = JsonUtility.FromJson<ActionData>(message);
+                    // Update window size and decay factor tracking
+                    currentWindowSize = actionData.window_size;
+                    currentDecayFactor = actionData.decay_factor ?? "0.0000";
 
-                    if (actionData != null && actionData.action != null)
+                    // Update toggle states from server
+                    enableDynamicWindowSize = actionData.enable_dynamic_window_size;
+                    enableDynamicDecayFactor = actionData.enable_dynamic_decay_factor;
+                    enableDynamicUpdateRate = actionData.enable_dynamic_update_rate;
+
+                    // Sync GUI toggles with server state
+                    guiWindowSizeToggle = enableDynamicWindowSize;
+                    guiDecayFactorToggle = enableDynamicDecayFactor;
+                    guiUpdateRateToggle = enableDynamicUpdateRate;
+
+                    lock (lockObject)
                     {
-                        // Update window size and decay factor tracking
-                        currentWindowSize = actionData.window_size;
-                        currentDecayFactor = actionData.decay_factor ?? "0.0000";
-
-                        // Update toggle states from server
-                        enableDynamicWindowSize = actionData.enable_dynamic_window_size;
-                        enableDynamicDecayFactor = actionData.enable_dynamic_decay_factor;
-                        enableDynamicUpdateRate = actionData.enable_dynamic_update_rate;
-
-                        // Sync GUI toggles with server state
-                        guiWindowSizeToggle = enableDynamicWindowSize;
-                        guiDecayFactorToggle = enableDynamicDecayFactor;
-                        guiUpdateRateToggle = enableDynamicUpdateRate;
-
-                        lock (lockObject)
+                        // Add the action to the queue with its timestep
+                        actionQueue[actionData.timestep] = (actionData.action, actionData.obstacle_time);
+                        UnityEngine.Debug.Log($"Added action for timestep {actionData.timestep}");
+                        // Update tracked latest timestep
+                        if (actionData.timestep > latestTimestepInQueue)
                         {
-                            // Add the action to the queue with its timestep
-                            actionQueue[actionData.timestep] = (actionData.action, actionData.obstacle_time);
-                            UnityEngine.Debug.Log($"Added action for timestep {actionData.timestep}");
-                            // Update tracked latest timestep
-                            if (actionData.timestep > latestTimestepInQueue)
-                            {
-                                latestTimestepInQueue = actionData.timestep;
-                            }
+                            latestTimestepInQueue = actionData.timestep;
+                        }
 
-                            // Limit queue size by removing oldest entries if needed
-                            if (actionQueue.Count > maxQueueSize)
+                        // Limit queue size by removing oldest entries if needed
+                        if (actionQueue.Count > maxQueueSize)
+                        {
+                            int oldestTimestep = int.MaxValue;
+                            foreach (int timestep in actionQueue.Keys)
                             {
-                                int oldestTimestep = int.MaxValue;
-                                foreach (int timestep in actionQueue.Keys)
+                                if (timestep < oldestTimestep)
                                 {
-                                    if (timestep < oldestTimestep)
-                                    {
-                                        oldestTimestep = timestep;
-                                    }
+                                    oldestTimestep = timestep;
                                 }
-                                actionQueue.Remove(oldestTimestep); // TODO: see if we can use more efficient removal
                             }
+                            actionQueue.Remove(oldestTimestep); // TODO: see if we can use more efficient removal
                         }
                     }
                 }
@@ -865,35 +854,6 @@ namespace CLOVR.IPCClient
             return qpos.ToArray();
         }
 
-        /// <summary>
-        /// Gets or creates a ComputeBuffer from the pool with the specified size
-        /// </summary>
-        private ComputeBuffer GetComputeBufferFromPool(int size, int stride)
-        {
-            StartTiming("GetComputeBufferFromPool");
-
-            // Create a unique key for this buffer configuration
-            string key = $"buffer_{size}_{stride}";
-
-            // Check if we have this buffer in the pool
-            if (computeBufferPool.TryGetValue(key, out ComputeBuffer buffer) && buffer != null)
-            {
-                // Found a pooled buffer, return it
-                EndTiming("GetComputeBufferFromPool");
-                return buffer;
-            }
-
-            // No suitable buffer in pool, create a new one
-            buffer = new ComputeBuffer(size, stride);
-
-            // Add to pool
-            computeBufferPool[key] = buffer;
-
-            EndTiming("GetComputeBufferFromPool");
-            return buffer;
-        }
-
-
         private void ApplyAction(float[] action)
         {
             StartTiming("ApplyAction");
@@ -1008,16 +968,6 @@ namespace CLOVR.IPCClient
             DisconnectFromServer();
             WriteInferenceStats();
 
-            // Clear stored controller input values
-            leftIndexTrigger = 0f;
-            rightIndexTrigger = 0f;
-            leftHandTrigger = 0f;
-            rightHandTrigger = 0f;
-            leftThumbstickX = 0f;
-            leftThumbstickY = 0f;
-            rightThumbstickX = 0f;
-            rightThumbstickY = 0f;
-
             // Clear stored pose values
             latestHmdPosition = Vector3.zero;
             latestHmdRotation = Quaternion.identity;
@@ -1025,12 +975,6 @@ namespace CLOVR.IPCClient
             latestLeftControllerRotation = Quaternion.identity;
             latestRightControllerPosition = Vector3.zero;
             latestRightControllerRotation = Quaternion.identity;
-            for (int i = 0; i < 3; i++)
-            {
-                latestTrackerPositions[i] = Vector3.zero;
-                latestTrackerRotations[i] = Quaternion.identity;
-                latestTrackerPoseValid[i] = false;
-            }
             useLatestPoseValues = false;
 
             // Clear action queue
@@ -1114,7 +1058,6 @@ namespace CLOVR.IPCClient
             GUI.Label(new Rect(10, 10, 300, 25), $"Window Size: {currentWindowSize}", style);
             GUI.Label(new Rect(10, 35, 300, 25), $"Decay Factor: {currentDecayFactor}", style);
             GUI.Label(new Rect(10, 60, 300, 25), $"Update Rate: {currentInferenceUpdateRate:F4}s", style);
-            GUI.Label(new Rect(10, 85, 300, 25), $"Auto Rate: {(useAutoUpdateRate ? "ON" : "OFF")}", style);
 
             // Dynamic Window Component Toggles
             GUI.Label(new Rect(10, 120, 300, 25), "Dynamic Window Controls:", style);
