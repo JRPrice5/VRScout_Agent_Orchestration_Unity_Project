@@ -22,8 +22,6 @@ namespace CLOVR.IPCClient
     /// </summary>
     public class InferencePoseClient : MonoBehaviour
     {
-        private bool paused = false;
-        private double songStart = -1;
         private double lastDuration = 0.033;
         private double inferenceDuration;
         private long inferenceCount;
@@ -32,7 +30,7 @@ namespace CLOVR.IPCClient
         // Dynamic window tracking
         private int currentWindowSize = 0;
         private string currentDecayFactor = "0.0000";
-        private float currentInferenceUpdateRate = 0.0166f;
+        private float currentInferenceUpdateRate = 0.033f;
 
         // Dynamic window component toggle states
         private bool enableDynamicWindowSize = true;
@@ -150,12 +148,6 @@ namespace CLOVR.IPCClient
         private CVRSystem _vrSystem;
 
         [Header("Update Frequency Settings")]
-        // Auto update rate control
-        [SerializeField] private bool useAutoUpdateRate = false;
-        [SerializeField]
-        [Tooltip("How frequently to send state and apply actions (in seconds)")]
-        private float updateInterval = 0.0333f; // Default for ~30Hz
-        private float updateTimer = 0f;
         private int updatesSinceLastAction = 0; // Counter for updates without action
 
         [SerializeField]
@@ -300,67 +292,64 @@ namespace CLOVR.IPCClient
         private void Update()
         {
             StartTiming("Update_Total");
-            if (songStart != -1 && !paused)
+            bool actionApplied = false;
+            lock (lockObject)
             {
-                bool actionApplied = false;
-                lock (lockObject)
+                // Apply the latest available action (highest timestep) using tracked max
+                if (actionQueue.Count > 0 && latestTimestepInQueue != int.MinValue)
                 {
-                    // Apply the latest available action (highest timestep) using tracked max
-                    if (actionQueue.Count > 0 && latestTimestepInQueue != int.MinValue)
+                    int latestTimestep = latestTimestepInQueue;
+
+                    ApplyAction(actionQueue[latestTimestep].Item1);
+
+                    // Only the compact pose format can carry a trailing inference time.
+                    // In the full format, action[21] is the XR origin's X coordinate.
+                    double obstacleTime = actionQueue[latestTimestep].Item2;
+                    if (obstacleTime != -1)
                     {
-                        int latestTimestep = latestTimestepInQueue;
-
-                        ApplyAction(actionQueue[latestTimestep].Item1);
-
-                        // Only the compact pose format can carry a trailing inference time.
-                        // In the full format, action[21] is the XR origin's X coordinate.
-                        double obstacleTime = actionQueue[latestTimestep].Item2;
-                        if (obstacleTime != -1)
+                        DateTimeOffset py = DateTimeOffset.FromUnixTimeMilliseconds((long)(obstacleTime * 1000));
+                        TimeSpan diff = DateTimeOffset.UtcNow - py;
+                        double duration = diff.TotalSeconds;
+                        if (duration >= 0 && !double.IsInfinity(duration))
                         {
-                            DateTimeOffset py = DateTimeOffset.FromUnixTimeMilliseconds((long)(obstacleTime * 1000));
-                            TimeSpan diff = DateTimeOffset.UtcNow - py;
-                            double duration = diff.TotalSeconds;
-                            if (duration >= 0 && !double.IsInfinity(duration))
-                            {
-                                lastDuration = duration;
-                                inferenceDuration += duration;
-                                inferenceCount += 1;
-                            }
+                            lastDuration = duration;
+                            inferenceDuration += duration;
+                            inferenceCount += 1;
                         }
-
-                        UnityEngine.Debug.Log($"Applied latest action for timestep {latestTimestep}");
-
-                        // Drop all queued (older) actions as they are now stale
-                        actionQueue.Clear();
-                        latestTimestepInQueue = int.MinValue;
-
-                        // Advance client timestep to one past the applied action
-                        clientTimestep = latestTimestep + 1;
-                        // Flag that we applied an action this update
-                        actionApplied = true;
-                        actionReceived = true;
                     }
+
+                    UnityEngine.Debug.Log($"Applied latest action for timestep {latestTimestep}");
+
+                    // Drop all queued (older) actions as they are now stale
+                    actionQueue.Clear();
+                    latestTimestepInQueue = int.MinValue;
+
+                    // Advance client timestep to one past the applied action
+                    clientTimestep = latestTimestep + 1;
+                    // Flag that we applied an action this update
+                    actionApplied = true;
+                    actionReceived = true;
                 }
+            }
 
-                if (isInferenceConnected)
+            if (isInferenceConnected)
+            {
+                // If autoStop is enabled, set isConnected to false to stop sending state
+                if (autoStop && actionReceived)
                 {
-                    // If autoStop is enabled, set isConnected to false to stop sending state
-                    if (autoStop && actionReceived)
-                    {
-                        shouldReconnect = false;
-                        isInferenceConnected = false;
-                        actionReceived = false;
-                        WriteInferenceStats();
-                    }
-                    // Use either synchronous or asynchronous processing based on settings
-                    if (useAsyncProcessing)
-                    {
-                        StartCoroutine(SendStateToServerAsync());
-                    }
-                    else
-                    {
-                        SendStateToServer();
-                    }
+                    shouldReconnect = false;
+                    isInferenceConnected = false;
+                    actionReceived = false;
+                    WriteInferenceStats();
+                }
+                // Use either synchronous or asynchronous processing based on settings
+                if (useAsyncProcessing)
+                {
+                    StartCoroutine(SendStateToServerAsync());
+                }
+                else
+                {
+                    SendStateToServer();
                 }
             }
             EndTiming("Update_Total");
@@ -637,16 +626,6 @@ namespace CLOVR.IPCClient
                         guiDecayFactorToggle = enableDynamicDecayFactor;
                         guiUpdateRateToggle = enableDynamicUpdateRate;
 
-                        // Update inference update rate and apply if auto-adjustment is enabled
-                        if (float.TryParse(actionData.stepped_inference_update_rate ?? "0.02", out float newUpdateRate))
-                        {
-                            currentInferenceUpdateRate = newUpdateRate;
-                            if (useAutoUpdateRate)
-                            {
-                                updateInterval = currentInferenceUpdateRate;
-                            }
-                        }
-
                         lock (lockObject)
                         {
                             // Add the action to the queue with its timestep
@@ -674,66 +653,12 @@ namespace CLOVR.IPCClient
                         }
                     }
                 }
-                else if (messageType == "event")
-                {
-                    SiraData siraData = JsonUtility.FromJson<SiraData>(message);
-                    if (siraData != null)
-                    {
-                        HandleSiraEvent(siraData.@event);
-                    }
-                }
             }
             catch (Exception e)
             {
                 UnityEngine.Debug.LogError($"Error processing message: {e.Message}");
             }
             EndTiming("ProcessMessage");
-        }
-
-        private void HandleSiraEvent(SiraData siraData)
-        {
-            if (siraData == null || siraData.@event == null) { return; }
-
-            switch (siraData.@event)
-            {
-                case "songStart":
-                    songStart = siraData.time;
-                    ResetState();
-                    break;
-                case "pause":
-                    paused = true;
-                    break;
-                case "resume":
-                    paused = false;
-                    break;
-                case "menu":
-                    ResetState();
-                    break;
-                default:
-            }
-
-
-        }
-
-        private void ResetState()
-        {
-            clientTimestep = 0;
-
-            // Clear stored pose values
-            latestHmdPosition = Vector3.zero;
-            latestHmdRotation = Quaternion.identity;
-            latestLeftControllerPosition = Vector3.zero;
-            latestLeftControllerRotation = Quaternion.identity;
-            latestRightControllerPosition = Vector3.zero;
-            latestRightControllerRotation = Quaternion.identity;
-            useLatestPoseValues = false;
-
-            // Clear action queue
-            lock (lockObject)
-            {
-                actionQueue.Clear();
-                latestTimestepInQueue = int.MinValue;
-            }
         }
 
         private void SendStateToServer()
@@ -1129,18 +1054,6 @@ namespace CLOVR.IPCClient
             }
         }
 
-        /// <summary>
-        /// Set the update interval (frequency)
-        /// </summary>
-        /// <param name="interval">Interval in seconds</param>
-        public void SetUpdateInterval(float interval)
-        {
-            if (interval > 0)
-            {
-                updateInterval = interval;
-            }
-        }
-
         #endregion
 
         // Helper classes for JSON serialization
@@ -1169,7 +1082,6 @@ namespace CLOVR.IPCClient
         [Serializable]
         private class ActionData
         {
-            public float songStart;
             public float[] action;
             public double obstacle_time;
             public int timestep;
